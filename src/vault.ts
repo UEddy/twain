@@ -104,15 +104,15 @@ export async function buy(pays: Address, basket: Address, amount: bigint, change
   };
 }
 
-/** Seconds after `since` before the asking price falls to `rate`. It starts 5% above the last price and halves each day. */
+/** Seconds after `since` before the asking price falls to `rate`. It starts 5% above the last price and halves every four days. */
 export function waitFor(last: bigint, rate: bigint) {
-  const DAY = 86_400;
+  const HALF = 4 * 86_400;
   let ask = Number((last * 105n) / 100n) / 1e36;
   const want = Number(rate) / 1e36;
   if (want <= 0) return Infinity;
-  let days = 0;
-  while (ask / 2 >= want) { ask /= 2; days++; }
-  return Math.ceil((days + Math.max(0, 2 * (1 - want / ask))) * DAY);
+  let halves = 0;
+  while (ask / 2 >= want) { ask /= 2; halves++; }
+  return Math.ceil((halves + Math.max(0, 2 * (1 - want / ask))) * HALF);
 }
 
 // ------------------------------------------------------------------ what's in the vault

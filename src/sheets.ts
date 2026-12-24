@@ -218,7 +218,7 @@ export async function payEveryone(pot: Pot) {
     const [{ last, since }, head] = await Promise.all([clock(pot.pays, pot.basket.address), pretend.getBlock()]);
     const now = Number(head.timestamp);
     const wait = waitFor(last, (first.buy.rate * 998n) / 1000n);
-    const text = (from: number) => `The asking price is still above the market. It falls through the day and should be low enough in about ${span(Math.max(60, from + wait - now) * 1000)}.`;
+    const text = (from: number) => `The asking price is still above the market. It falls a little each hour and should be low enough in about ${span(Math.max(60, from + wait - now) * 1000)}.`;
     if (since) { note.textContent = text(since); return; }
     note.textContent = 'The asking price is above the market, and it only starts falling once somebody starts the countdown. It costs gas only.';
     go.textContent = 'Start the countdown';

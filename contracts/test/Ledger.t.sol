@@ -123,6 +123,46 @@ contract LedgerTest is Base {
         return held[c][0] + held[c][1] + held[c][2];
     }
 
+    /// Start the clock with a big pot, take it straight back out, and wait: the price must not fall on an empty pot.
+    function test_the_clock_stops_when_the_pot_is_taken() public {
+        _bigPot(who[0]);
+        uint256 before = t.ask(address(0), address(basket));
+        vm.prank(who[0]);
+        t.take(_first(), address(basket), 0, address(0), "");
+        eq(t.waiting(address(0), address(basket)), 0, "the pot is empty");
+        vm.warp(1_800_000_000 + 7 days);
+        eq(t.ask(address(0), address(basket)), before, "the price hasn't moved");
+    }
+
+    /// However long a pot is ignored, and however often one is paid at the bottom, the vault won't go below a quarter.
+    function test_the_price_has_a_floor() public {
+        for (uint256 i = 1; i < 5; i++) {
+            _bigPot(who[0]);
+            vm.warp(1_800_000_000 + i * 2000 days);
+            uint256 low = t.ask(address(0), address(basket));
+            eq(low, 25e28, "a quarter of the opening price");
+            uint256 pot = t.waiting(address(0), address(basket));
+            till.set(pot * 24e28 / 1e36);
+            vm.expectPartialRevert(Twain.BelowAsk.selector);
+            t.pay(_first(), address(basket), pot * 24e28 / 1e36, address(till), "");
+            till.set(pot * 26e28 / 1e36);
+            t.pay(_first(), address(basket), pot * 26e28 / 1e36, address(till), "");
+        }
+    }
+
+    function _bigPot(address by) internal {
+        coin[0].mint(by, 1e24);
+        vm.prank(by);
+        t.deposit(address(coin[0]), address(basket), 1e24);
+        vm.deal(address(coin[0]), 1e6 ether);
+        t.look(by, address(coin[0]), address(basket));
+    }
+
+    function _first() internal view returns (address[] memory one) {
+        one = new address[](1);
+        one[0] = address(coin[0]);
+    }
+
     function testFuzz_ledger(uint256 seed) public {
         uint256 slack = 1;
         for (uint256 c; c < 2; c++) {

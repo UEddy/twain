@@ -25,8 +25,8 @@ contract Twain {
     ICompositeFactory public constant COMPOSITES = ICompositeFactory(0x8263E6DA770ee872c48A57E934Fc633f519205ab);
 
     uint256 internal constant Q = 1e36;
-    /// After a payout the vault asks 5% more than the last price, then half as much with each day that passes.
-    uint256 internal constant HALF = 1 days;
+    /// After a payout the vault asks 5% more than the last price, then half as much with every four days that pass.
+    uint256 internal constant HALF = 4 days;
 
     struct Coin {
         uint256 total; // deposited, across all baskets
@@ -69,6 +69,9 @@ contract Twain {
     mapping(address coin => mapping(address basket => mapping(uint256 => Round))) public rounds;
     mapping(address coin => mapping(address basket => mapping(address who => Seat))) public seats;
     mapping(address asset => mapping(address basket => Price)) public prices;
+    /// A quarter of the opening price. The vault never asks for less, however long it waits. If the market really moves
+    /// that far, shared payouts stop and everyone still has `take`.
+    mapping(address asset => mapping(address basket => uint256)) public lowest;
     mapping(address asset => mapping(address basket => uint256)) public waiting;
     /// The least of an asset worth paying out at once.
     mapping(address asset => uint256) public least;
@@ -109,7 +112,9 @@ contract Twain {
             least[assets[i]] = leasts[i];
             for (uint256 j; j < baskets.length; j++) {
                 if (!COMPOSITES.isComposite(baskets[j])) revert NotAComposite();
-                prices[assets[i]][baskets[j]].last = rates[i * baskets.length + j];
+                uint256 rate = rates[i * baskets.length + j];
+                prices[assets[i]][baskets[j]].last = rate;
+                lowest[assets[i]][baskets[j]] = rate / 4;
             }
         }
     }
@@ -186,7 +191,11 @@ contract Twain {
             s.waiting = 0;
         }
         if (amount == 0) revert Nothing();
-        waiting[asset][basket] -= amount;
+        uint256 left = waiting[asset][basket] - amount;
+        waiting[asset][basket] = left;
+        // Too little left to share out, so the price must not go on falling. Otherwise someone could start the clock with
+        // their own payouts, take them, and wait for a bargain on everybody else's.
+        if (left < least[asset]) prices[asset][basket].since = 0;
         if (filler == address(0)) {
             asset.out(msg.sender, amount);
         } else {
@@ -247,9 +256,11 @@ contract Twain {
         uint256 start = Mul.div(p.last, 105, 100);
         if (p.since == 0) return start;
         uint256 gone = block.timestamp - p.since;
-        if (gone / HALF > 255) return 0;
+        uint256 low = lowest[asset][basket];
+        if (gone / HALF > 255) return low;
         start >>= gone / HALF;
-        return start - Mul.div(start, gone % HALF, 2 * HALF);
+        start -= Mul.div(start, gone % HALF, 2 * HALF);
+        return start < low ? low : start;
     }
 
     /// A fill can always lower the last price. It can raise it by a quarter at most, once an hour, so nobody can pay

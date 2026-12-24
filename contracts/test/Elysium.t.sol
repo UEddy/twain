@@ -265,8 +265,8 @@ contract ElysiumTest is Base {
         put(ann, HYPEPE, 3e24);
         hour(HYPEPE);
         twain.look(ann, HYPEPE, ELON);
-        vm.warp(vm.getBlockTimestamp() + 1 days);
-        near(twain.ask(address(0), ELON), start / 2, start / 1e6, "half after a day");
+        vm.warp(vm.getBlockTimestamp() + 4 days);
+        near(twain.ask(address(0), ELON), start / 2, start / 1e6, "half after four days");
     }
 }
 

@@ -23,17 +23,17 @@ Open [playtwain.vercel.app/#judges](https://playtwain.vercel.app/#judges). You d
 
 Both contracts are live, and a first coin is in.
 
-- Twain: [`0x077e297e7186Bce4A2E225a017A656810093e154`](https://elysium.kinetiq.xyz/address/0x077e297e7186Bce4A2E225a017A656810093e154)
-- Payer: [`0x0485595d03feB40a2126A7EC250f30074Ea82d67`](https://elysium.kinetiq.xyz/address/0x0485595d03feB40a2126A7EC250f30074Ea82d67)
-- First deposit: [CHAMELEON, to be paid in ELON](https://elysium.kinetiq.xyz/tx/0x08a3d3a805b2a45d98f220919f0f91d8a0f4c9dac1659401b969d280632ccff4). It's about 2 cents, put in by us to test the real thing.
+- Twain: [`0x16C289F2759005311808766Ea8B8991202d8deF5`](https://elysium.kinetiq.xyz/address/0x16C289F2759005311808766Ea8B8991202d8deF5)
+- Payer: [`0xB091831a8eCB9748A966E1ee31faCAB8D1780Cb5`](https://elysium.kinetiq.xyz/address/0xB091831a8eCB9748A966E1ee31faCAB8D1780Cb5)
+- First deposit: [CHAMELEON, to be paid in ELON](https://elysium.kinetiq.xyz/tx/0x2abf1e0a4809962b1aae3414b67cfff19b7b36e1ecf6f10bab852fef10c40442). It's about 2 cents, put in by us to test the real thing.
 
 ## The number
 
 **4 cents** of gas pays 15 holders across five coins in one transaction.
 
-We ran it on live Elysium at block 30,778,764, with holders of CHAMELEON, MAX, EACCAT, HYPEPE and KORILA. An hour of their pay, 0.0179 HYPE, became 0.1153 ELON worth $1.21. All 15 got their coins back in full.
+We ran it on a copy of live Elysium at block 30,801,152, with real holders of CHAMELEON, MAX, EACCAT, HYPEPE and TESTICLES. An hour of their pay, 0.0110 HYPE, became 0.0708 ELON worth $0.74. All 15 got their coins back in full.
 
-Coins that pay in KNTQ work too. The same run with BLOB, ETHEL, e/acc, SENDU and KAI turned 4.59 KNTQ into MEGACAP, for a little over 4 cents of gas.
+Coins that pay in KNTQ work too. The same run with BLOB, ETHEL, e/acc, SENDU and KAI turned 4.30 KNTQ into MEGACAP, for a little over 4 cents of gas.
 
 Run it yourself. It spends nothing and needs no key.
 
@@ -56,7 +56,9 @@ A composite share stands for the whole basket. Twain makes one purchase, the vau
 3. Anyone calls `pay`. They get the waiting HYPE, KNTQ or MONTRA and have to deliver at least the vault's asking price in composite shares, or the call fails.
 4. Depositors `collect` their shares.
 
-The asking price starts 5% above the last payout and halves over each day until somebody can meet it. That way the vault needs no price feed and nobody has to be trusted to run it. In both runs above it took a little over three hours to reach the market.
+The asking price starts 5% above the last payout and halves over four days, so somebody can soon meet it. In the runs above it took about 13 hours to reach the market. The vault uses no price feed.
+
+That has a limit. A fair price depends on somebody stepping in on time. If a payout sits ignored for days, whoever triggers it pays less than the market. Two rules hold that down: the price stops falling when too little is waiting, and it never goes below a quarter of its opening price.
 
 If you'd rather not wait, `take` converts your own pay at a price you sign, or hands it over as it is.
 
@@ -82,7 +84,9 @@ We ran the full trip with all four. It cost 4 to 7 cents of gas to pay 15 holder
 cd contracts && forge test
 ```
 
-Eleven tests run on a copy of live Elysium. They cover payouts across several coins, KNTQ coins, selling from the vault, refusing low prices, reentry, and tokens that Montra didn't launch. Four more use made-up coins, including one that checks thousands of random deposits, withdrawals and payouts against a plain ledger. That test found two rounding mistakes in an earlier draft, both fixed.
+Eleven tests run on a copy of live Elysium. They cover payouts across several coins, KNTQ coins, selling from the vault, refusing low prices, reentry, and tokens that Montra didn't launch. Six more use made-up coins, including one that checks thousands of random deposits, withdrawals and payouts against a plain ledger. That test found two rounding mistakes in an earlier draft, both fixed.
+
+The first version we put on Elysium had a flaw: its price kept falling after a pot was emptied, so somebody could have bought later payouts cheaply. No payout was lost. This version fixes it, and `test_the_clock_stops_when_the_pot_is_taken` covers it.
 
 Nobody outside this project has audited the contracts.
 

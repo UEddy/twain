@@ -9,7 +9,7 @@ import { pairKey, seam, seamInCircle } from '../src/seam.ts';
 import { PAYER, Q, TWAIN, deployTxs, rising, waitFor } from '../src/vault.ts';
 
 const at = (n: number) => `0x${n.toString(16).padStart(40, '0')}` as const;
-const DAY = 86_400;
+const HALF = 4 * 86_400;
 
 test('a pair has one cut, whichever side each coin is on', () => {
   assert.equal(pairKey('0xAb', '0x01'), pairKey('0x01', '0xaB'));
@@ -53,13 +53,13 @@ test('coins are listed in the rising order the contract insists on', () => {
   const mixed = ['0xB000000000000000000000000000000000000000', '0xa000000000000000000000000000000000000000'] as const;
   assert.deepEqual(rising([...mixed]), [mixed[1], mixed[0]]);
 });
-test('the asking price is met at once above it, and halves each day below it', () => {
+test('the asking price is met at once above it, and halves every four days below it', () => {
   const last = 100n * Q;
   assert.equal(waitFor(last, 106n * Q), 0);
   assert.equal(waitFor(last, 105n * Q), 0);
-  assert.ok(Math.abs(waitFor(last, (105n * Q) / 2n) - DAY) <= 1);
-  assert.ok(Math.abs(waitFor(last, (105n * Q) / 4n) - 2 * DAY) <= 1);
-  assert.ok(Math.abs(waitFor(last, (105n * Q * 3n) / 4n) - DAY / 2) <= 1);
+  assert.ok(Math.abs(waitFor(last, (105n * Q) / 2n) - HALF) <= 1);
+  assert.ok(Math.abs(waitFor(last, (105n * Q) / 4n) - 2 * HALF) <= 1);
+  assert.ok(Math.abs(waitFor(last, (105n * Q * 3n) / 4n) - HALF / 2) <= 1);
   assert.equal(waitFor(last, 0n), Infinity);
 });
 test('both contracts go through the deterministic deployer', () => {
