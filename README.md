@@ -1,0 +1,75 @@
+# Twain
+
+![Chamepe, a coin struck from CHAMELEON and HYPEPE](public/card.png)
+
+Pick any two Montra coins and strike them into one real coin, half of each. Split it whenever you like and both halves come back.
+
+*Twain* is the old English word for two. When two people made a deal in the Middle Ages, the scribe wrote it out twice on one sheet and cut the sheet along a jagged line. Only the true halves fit back together. Each pair of coins in Twain gets its own jagged cut, worked out from the two token addresses, and that cut runs through the coin and the whole page.
+
+Built for the Montra Composites Competition, December 2026.
+
+## Try it
+
+You don't need a wallet to play. Open the page, press **Strike**, and drag the coin to turn it over. The back shows the other half of each logo. **New pair** picks two more coins. The map lower down holds all 1,225 pairs you can make from Montra's 50 busiest coins, and a diamond lights up when you strike its pair.
+
+**Strike it for real** mints the coin on Elysium from your own wallet. 0.01 HYPE is enough.
+
+## The number
+
+**99.9%** of both coins come back when you split.
+
+We took 40 random pairs from the 50 busiest coins and simulated the full trip on live Elysium: buy both sides, mint, redeem. All 40 worked, and the least that came back of any side was 99.8999%. Montra's contract locks the other 0.1% inside a new composite for good, so its supply can never reach zero.
+
+That figure counts coins, so it leaves out what you pay to buy them. Montra's pools take a trading fee on each side, usually about 1%.
+
+Run it yourself. It spends nothing and needs no key.
+
+```sh
+npm install
+npm run prove -- BLOB CHAMELEON 0.05
+npm run prove -- --sweep 40
+```
+
+## How it uses composites
+
+A twain is a [Montra composite](https://composites.montramarkets.xyz) holding two coins. Twain has no contracts of its own.
+
+| You do this | This happens on Elysium |
+| --- | --- |
+| Strike a new pair | One transaction through Multicall3: Uniswap's Universal Router buys the exact amount of both coins, the factory's `create` seals them in a new composite, and the coin goes to your wallet. If any step fails, they all undo. |
+| Strike more of a pair that exists | Montra's zap, `zapIn`, buys and mints at the coin's current mix. |
+| Split | `redeem` burns the coin and pays you both halves. |
+
+Holder rewards need care in two places:
+
+- **When you strike.** Many Montra coins pay their holders. A composite made without the right `claimMask` loses those rewards for good, and `create` fails unless it also holds the token they're paid in. Twain sets the mask for both sides and adds a speck of the reward token for you.
+- **When you split.** `redeem` doesn't collect rewards still waiting outside the coin, so someone who splits too early leaves them to the other holders. Twain looks first, and when there are some it calls `harvest` before the split.
+
+Two-coin composites made elsewhere show up in Twain too, and you can strike more of them.
+
+## Run it
+
+```sh
+npm install
+npm run dev
+npm test
+npm run build
+```
+
+Vite, TypeScript, three.js and viem. It's a static site with no server, no keys and no tracking. Prices, logos and routes come from Montra's public API.
+
+| File | What's in it |
+| --- | --- |
+| `src/chain.ts` | Recipes, quotes and the three transactions |
+| `src/coin3d.ts` | The coin: two solid halves that only fit each other |
+| `src/seam.ts` | The cut |
+| `src/name.ts` | How BLOB and LEASH become Bleash |
+| `scripts/prove.ts` | The 99.9% check |
+
+## What to expect
+
+- Coins can fall to nothing, and two halves can fall together.
+- The contracts belong to Montra and Uniswap. Twain only writes the transaction you sign.
+- Coins you strike for fun stay in your browser. Clear its storage and they're gone.
+
+MIT licence.

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Twain: strike two coins into one</title>
+    <meta name="description" content="Pick any two Montra coins and strike them into one real coin, half of each. Split it whenever you like and both halves come back." />
+    <meta property="og:title" content="Twain: strike two coins into one" />
+    <meta property="og:description" content="Pick any two Montra coins and strike them into one real coin, half of each." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/card.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#f3f5f5" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="mark" href="/">Twain</a>
+      <nav>
+        <a href="#pairs">Pairs</a>
+        <a href="#coins">Your coins</a>
+        <button id="mute" type="button" class="plain" aria-pressed="false">Sound on</button>
+        <button id="wallet" type="button" class="outline">Connect wallet</button>
+      </nav>
+    </header>
+
+    <main>
+      <section class="press" id="press" data-stage="apart" aria-label="The press">
+        <svg class="ground" id="ground" aria-hidden="true"><path id="ground-a" /><path id="ground-b" /></svg>
+        <div class="stage" id="stage"></div>
+        <div class="say" id="say">
+          <h1 id="title">Strike two coins into one</h1>
+          <p id="sub">Pick any two Montra coins and get one real coin, half of each. Split it whenever you like and both halves come back.</p>
+        </div>
+        <button class="half left" id="half-a" type="button"></button>
+        <button class="half right" id="half-b" type="button"></button>
+        <div class="acts" id="acts"></div>
+        <p class="live" role="status" id="status"></p>
+      </section>
+
+      <section class="moves" id="moves" hidden>
+        <div>
+          <h2 id="moves-title"></h2>
+          <p id="moves-text"></p>
+        </div>
+        <div class="chart" id="chart"></div>
+      </section>
+
+      <section class="pairs" id="pairs">
+        <div class="lead">
+          <h2 id="pairs-title">1,225 pairs</h2>
+          <p id="pairs-text">Each diamond is one pair from today’s 50 busiest Montra coins. Strike a pair and its diamond fills with both colours.</p>
+          <p class="readout" id="readout">Pick a diamond to put its two coins in the press.</p>
+        </div>
+        <div class="map"><canvas id="map" tabindex="0" role="application" aria-label="Map of all pairs. Use the arrow keys to move and Enter to put a pair in the press."></canvas></div>
+      </section>
+
+      <section class="tray" id="coins">
+        <div class="lead">
+          <h2>Your coins</h2>
+          <p id="coins-text"></p>
+        </div>
+        <ul id="mine"></ul>
+        <h3 id="real-title" hidden>Already struck on Elysium</h3>
+        <ul id="real"></ul>
+      </section>
+
+      <section class="facts">
+        <h2>What a twain is made of</h2>
+        <dl>
+          <div><dt>Two real halves</dt><dd>Your HYPE buys equal value of both coins, and the pair is sealed inside a new token in your wallet. It’s a Montra composite, so nobody can take the halves out except by splitting it.</dd></div>
+          <div><dt>99.9% comes back</dt><dd>We simulated striking and splitting 40 random pairs on live Elysium. Each gave back 99.9% of both coins. Montra locks the last 0.1% in the first coin of a pair so it can never be emptied.</dd></div>
+          <div><dt>Rewards from both sides</dt><dd>When a coin pays its holders, your twain collects for both halves and the rewards build up inside it. Twain collects them before you split, so they come out too.</dd></div>
+        </dl>
+      </section>
+    </main>
+
+    <footer>
+      <p>Twain has no contracts, no fee and no token of its own. Coins can fall to nothing, and two halves can fall together.</p>
+      <p><a href="https://montramarkets.xyz">Montra</a> <a href="https://composites.montramarkets.xyz">Composites</a> <a id="source" href="https://github.com/UEddy/twain">Source</a></p>
+    </footer>
+
+    <dialog id="picker" aria-labelledby="picker-title">
+      <form method="dialog">
+        <div class="bar"><h2 id="picker-title">Pick a coin</h2><button class="plain" value="close">Close</button></div>
+        <input id="search" type="search" placeholder="Search 240,000 Montra coins" aria-label="Search Montra coins" autocomplete="off" spellcheck="false" />
+      </form>
+      <ul id="results"></ul>
+    </dialog>
+
+    <dialog id="mint" aria-labelledby="mint-title">
+      <form method="dialog" class="bar"><h2 id="mint-title">Strike it for real</h2><button class="plain" value="close">Close</button></form>
+      <div id="mint-body"></div>
+    </dialog>
+
+    <dialog id="wallets" aria-labelledby="wallets-title">
+      <form method="dialog" class="bar"><h2 id="wallets-title">Connect a wallet</h2><button class="plain" value="close">Close</button></form>
+      <div id="wallets-body"></div>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
