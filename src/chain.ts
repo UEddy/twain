@@ -58,7 +58,9 @@ export const compositeAbi = parseAbi([
 export const zapAbi = parseAbi([
   'struct PoolKey { address currency0; address currency1; uint24 fee; int24 tickSpacing; address hooks; }',
   'struct Buy { address composite; uint256 shares; PoolKey[][] routes; uint256[] maxSpend; address to; uint256 deadline; }',
+  'struct Sell { address composite; uint256 shares; uint256 skipMask; uint256[] minAssets; PoolKey[][] routes; uint256[] minOut; address to; uint256 deadline; }',
   'function zapIn(Buy b) payable returns (uint256[] spent)',
+  'function zapOut(Sell s) returns (uint256[] amounts, uint256[] out)',
   ...ERR,
 ]);
 const multicallAbi = parseAbi([
@@ -85,8 +87,8 @@ export const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase(
 const rising = (a: { address: string }, b: { address: string }) => (BigInt(a.address) < BigInt(b.address) ? -1 : 1);
 
 /** Quoter paths. Exact output names each pool by the currency it starts from, exact input by the one it reaches. */
-export function path(hops: Hop[], direction: 'in' | 'out', from: Address = NATIVE) {
-  let at: string = from;
+export function path(hops: Hop[], direction: 'in' | 'out') {
+  let at: string = NATIVE;
   return hops.map((h) => {
     const next = same(h.currency0, at) ? h.currency1 : h.currency0;
     const named = direction === 'out' ? at : next;
@@ -133,13 +135,6 @@ export async function plan(picks: ReturnType<typeof recipe>, spend: bigint, slip
   }));
 }
 
-/** What selling an amount of a coin back to HYPE would pay, as a call to run inside a simulated block. */
-export const saleQuote = (token: Address, hops: Hop[], amount: bigint) => ({
-  to: ADDR.quoter,
-  data: encodeFunctionData({ abi: quoterAbi, functionName: 'quoteExactInput', args: [{ exactCurrency: token, path: path([...hops].reverse(), 'in', token), exactAmount: amount }] }),
-});
-export const readSale = (data: Hex) => decodeFunctionResult({ abi: quoterAbi, functionName: 'quoteExactInput', data })[0];
-
 const bytes = (xs: number[]) => `0x${xs.map((x) => x.toString(16).padStart(2, '0')).join('')}` as Hex;
 const PATH = '(address intermediateCurrency, uint24 fee, int24 tickSpacing, address hooks, bytes hookData)[]';
 
@@ -174,9 +169,9 @@ const soon = async (pub: PublicClient) => (await pub.getBlock()).timestamp + 600
 
 /**
  * Strike a new coin in one signature. All or nothing: buy both sides, approve the factory for exactly those amounts,
- * create the composite, hand the coin to the striker, and check it arrived.
+ * create the composite, hand the coin to `to` (the striker, or whoever it's a present for), and check it arrived.
  */
-export async function strikeTx(user: Address, name: string, symbol: string, legs: Leg[], pub = client, stateOverride?: Override): Promise<Tx & { composite: Address }> {
+export async function strikeTx(user: Address, name: string, symbol: string, legs: Leg[], pub = client, stateOverride?: Override, to: Address = user): Promise<Tx & { composite: Address }> {
   const deadline = await soon(pub);
   const value = legs.reduce((s, l) => s + l.max, 0n);
   const call = (target: Address, callData: Hex, v = 0n) => ({ target, allowFailure: false, value: v, callData });
@@ -190,15 +185,15 @@ export async function strikeTx(user: Address, name: string, symbol: string, legs
   const dry = await pub.call({ account: user, to: ADDR.multicall3, data: pack(make), value, stateOverride });
   const results = decodeFunctionResult({ abi: multicallAbi, functionName: 'aggregate3Value', data: dry.data! });
   const composite = decodeFunctionResult({ abi: factoryAbi, functionName: 'create', data: results[results.length - 1]!.returnData });
-  const arrived = encodeFunctionData({ abi: routerAbi, functionName: 'execute', args: ['0x0e', [encodeAbiParameters(parseAbiParameters('address, address, uint256'), [user, composite, FIRST_COIN])], deadline] });
-  const data = pack([...make, call(composite, encodeFunctionData({ abi: compositeAbi, functionName: 'transfer', args: [user, FIRST_COIN] })), call(ADDR.universalRouter, arrived)]);
+  const arrived = encodeFunctionData({ abi: routerAbi, functionName: 'execute', args: ['0x0e', [encodeAbiParameters(parseAbiParameters('address, address, uint256'), [to, composite, FIRST_COIN])], deadline] });
+  const data = pack([...make, call(composite, encodeFunctionData({ abi: compositeAbi, functionName: 'transfer', args: [to, FIRST_COIN] })), call(ADDR.universalRouter, arrived)]);
   await pub.call({ account: user, to: ADDR.multicall3, data, value, stateOverride });
   return { to: ADDR.multicall3, data, value, composite };
 }
 
 /** Strike more of a coin that already exists, through Montra's own zap. */
 export async function restrikeTx(user: Address, composite: Address, routes: Hop[][], shares: bigint, budget: bigint, pub = pretend): Promise<Tx & { spent: bigint }> {
-  const keys = routes.map((r) => r.map(({ currency0, currency1, fee, tickSpacing, hooks }) => ({ currency0, currency1, fee, tickSpacing, hooks })));
+  const keys = poolKeys(routes);
   const deadline = await soon(pub);
   const buy = (maxSpend: bigint[]) => ({ composite, shares, routes: keys, maxSpend, to: user, deadline });
   const probe = buy(routes.map(() => budget));
@@ -232,4 +227,37 @@ export async function splitTx(user: Address, composite: Address, shares: bigint,
   }
   const split = { to: composite, value: 0n, data: encodeFunctionData({ abi: compositeAbi, functionName: 'redeem', args: [shares, user, 0n, now.map((x) => (x * 999n) / 1000n)] }) };
   return { first, split, out };
+}
+
+/** The zap reads a route from HYPE to the coin in both directions, and walks it backwards itself to sell. The wrapped token has none. */
+const poolKeys = (routes: Hop[][]) => routes.map((r) => r.map(({ currency0, currency1, fee, tickSpacing, hooks }) => ({ currency0, currency1, fee, tickSpacing, hooks })));
+type Sale = { user: Address; composite: Address; shares: bigint; routes: Hop[][]; held: readonly bigint[]; minOut?: bigint[]; deadline: bigint };
+export const saleCall = ({ user, composite, shares, routes, held, minOut, deadline }: Sale): Tx => ({
+  to: ADDR.zap, value: 0n,
+  data: encodeFunctionData({ abi: zapAbi, functionName: 'zapOut', args: [{ composite, shares, skipMask: 0n, minAssets: held.map((x) => (x * 999n) / 1000n), routes: poolKeys(routes), minOut: minOut ?? routes.map(() => 0n), to: user, deadline }] }),
+});
+/** Let Montra's zap take exactly this much of the coin, and no more. */
+export const allowSale = (composite: Address, shares: bigint): Tx => ({ to: composite, value: 0n, data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [ADDR.zap, shares] }) });
+export const readSale = (data: Hex) => decodeFunctionResult({ abi: zapAbi, functionName: 'zapOut', data })[1];
+type Ran = { calls: { status: string; data: Hex; gasUsed: bigint }[]; number: bigint };
+/** Run calls one after another in a single simulated block. Throws if any of them fails. */
+export async function rehearseCalls(user: Address, txs: Tx[], stateOverrides?: Override): Promise<Ran> {
+  const [block] = await pretend.simulateBlocks({ blocks: [{ stateOverrides, calls: txs.map((t) => ({ account: user, ...t })) }] } as never) as unknown as Ran[];
+  if (block!.calls.some((c) => c.status !== 'success')) throw new Error('Elysium refused a step of this one. Try another pair.');
+  return block!;
+}
+
+/** What splitting straight into HYPE would pay now, side by side, before anything is approved. */
+export async function saleQuote(user: Address, composite: Address, shares: bigint, routes: Hop[][], first: Tx | null, held: readonly bigint[]) {
+  const steps = [...(first ? [first] : []), allowSale(composite, shares), saleCall({ user, composite, shares, routes, held: held.map(() => 0n), deadline: await soon(pretend) })];
+  return readSale((await rehearseCalls(user, steps)).calls[steps.length - 1]!.data);
+}
+/** Split a coin straight into HYPE, through Montra's zap. Needs `allowSale` first. Each side is held to 3% of the price it saw. */
+export async function saleTx(user: Address, composite: Address, shares: bigint, routes: Hop[][], pub = client): Promise<Tx & { out: readonly bigint[] }> {
+  const deadline = await soon(pub);
+  const held = await pub.readContract({ address: composite, abi: compositeAbi, functionName: 'previewRedeem', args: [shares] });
+  const sale = { user, composite, shares, routes, held, deadline };
+  const { data } = await pub.call({ account: user, ...saleCall(sale) });
+  const out = readSale(data!);
+  return { ...saleCall({ ...sale, minOut: out.map((x) => (x * 97n) / 100n) }), out };
 }

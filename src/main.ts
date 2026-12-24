@@ -1,13 +1,13 @@
 import '@fontsource-variable/grenze-gotisch';
 import '@fontsource-variable/schibsted-grotesk';
 import './style.css';
-import { formatEther, parseEther, parseEventLogs, type Address } from 'viem';
-import { asset, baskets, get, history, quotes, searchCoins, topCoins, type Basket, type Coin } from './api.ts';
+import { formatEther, parseEther, parseEventLogs, isAddress, type Address } from 'viem';
+import { asset, baskets, get, history, noSnipeFee, quotes, searchCoins, topCoins, type Basket, type Coin } from './api.ts';
 import { art, flatCoin, groundFor, shareCard, type Art } from './art.ts';
-import { ADDR, client, compositeAbi, factoryAbi, plan, recipe, restrikeTx, same, splitTx, strikeTx, type Leg } from './chain.ts';
+import { ADDR, NATIVE, allowSale, client, compositeAbi, factoryAbi, plan, recipe, restrikeTx, saleQuote, saleTx, same, splitTx, strikeTx, type Leg } from './chain.ts';
 import { CoinStage } from './coin3d.ts';
 import { twainName, twainSymbol } from './name.ts';
-import { rehearse, share as shareBack, type Rehearsal } from './rehearse.ts';
+import { hypeShare, rehearse, share as shareBack, type Rehearsal } from './rehearse.ts';
 import { pairKey, seam } from './seam.ts';
 import { muted, play, toggleMute } from './sound.ts';
 import * as wallet from './wallet.ts';
@@ -123,7 +123,7 @@ function paint(stage: 'apart' | 'moving' | 'whole') {
     );
   } else {
     $('title').textContent = 'Strike two coins into one';
-    $('sub').textContent = 'Can’t pick just one Montra coin? Hold two in one real token, half of each. Split it whenever you like and both halves come back.';
+    $('sub').textContent = 'Can’t pick just one Montra coin? Hold two in one real token, half of each. Split it whenever you like and take both halves back, or HYPE.';
     $('acts').replaceChildren(button('Strike', () => void strike(), 'solid big'), button('New pair', () => void shuffle(), 'outline big'));
   }
   $('acts').inert = stage === 'moving';
@@ -220,7 +220,7 @@ function blankReceipt() {
   busyRuns(false);
   $('run-one').textContent = `Simulate ${nameOf(a, b)}`;
   void heading(a, b, `Half ${a.symbol}, half ${b.symbol}`).then((head) => {
-    if (run === running) $('receipt').replaceChildren(head, rows([['Spend', '0.05 HYPE, pretend'], ['Strike', 'Not run yet'], ['Split', 'Not run yet'], ['Comes back', 'Run it and see'], ['If you sold both', 'Run it and see']]));
+    if (run === running) $('receipt').replaceChildren(head, rows([['Spend', '0.05 HYPE, pretend'], ['Strike', 'Not run yet'], ['Split', 'Not run yet'], ['Comes back', 'Run it and see'], ['Or split into HYPE', 'Run it and see']]));
   });
 }
 async function runOne() {
@@ -232,7 +232,7 @@ async function runOne() {
   try {
     const r = await rehearse(a, b, '0.05');
     if (run !== running) return;
-    $('receipt').replaceChildren(await heading(a, b, `Simulated at Elysium block ${r.block.toLocaleString('en-US')}`), receiptRows(r), el('p', {}, 'Selling costs more than splitting because each coin’s pool takes a trading fee, once when you buy and again when you sell. A wallet would sign these same steps. This run was only simulated, so no coin was minted.'));
+    $('receipt').replaceChildren(await heading(a, b, `Simulated at Elysium block ${r.block.toLocaleString('en-US')}`), receiptRows(r), el('p', {}, 'Taking HYPE pays a little less because each coin’s pool charges a trading fee, once when you buy and again when you sell. A wallet would sign these same steps. This run was only simulated, so no coin was minted.'));
     say(`Simulated ${nameOf(a, b)}. ${r.sides.map((s) => `${shareBack(s).toFixed(1)}% of ${s.symbol} came back`).join(' and ')}.`);
   } catch (e) {
     if (run === running) $('receipt').replaceChildren(await heading(a, b, 'This one didn’t run'), el('p', {}, wallet.explain(e)));
@@ -245,7 +245,7 @@ const receiptRows = (r: Rehearsal) => rows([
   ['Struck', `One transaction, ${r.gas.toLocaleString('en-US')} gas`],
   ['Coin received', `${Number(formatEther(r.coin))} at ${r.composite.slice(0, 6)}…${r.composite.slice(-4)}`],
   ...r.sides.map((s): [string, string] => [`${s.symbol} returned`, `${units(s.back, s.decimals)} (${shareBack(s).toFixed(1)}%)`]),
-  ['If you sold both now', `${hype(r.worth)} (${(Number((r.worth * 10_000n) / r.cost) / 100).toFixed(1)}%)`],
+  ['Or split into HYPE', `${hype(r.hype)} (${hypeShare(r).toFixed(1)}%)`],
 ]);
 async function runTen() {
   const run = ++running;
@@ -348,7 +348,7 @@ function results(list: Coin[]) {
       $<HTMLDialogElement>('picker').close();
       void (slot ? load(pair![0], c) : load(c, pair![1]));
     },
-  }, thumb(c), el('b', {}, c.symbol), el('span', {}, c.marketCapUsd ? `${usd(c.marketCapUsd)} cap, ${c.name}` : c.name)))));
+  }, thumb(c), el('b', {}, c.symbol), el('span', {}, [top.some((t) => same(t.address, c.address)) ? 'Busiest 50' : '', c.marketCapUsd ? `${usd(c.marketCapUsd)} cap` : '', `${c.holders.toLocaleString('en-US')} holders`, c.name].filter(Boolean).join(', '))))));
   if (!list.length) $('results').replaceChildren(el('li', { class: 'none' }, 'No Montra coin matches that. Try its ticker or paste its address.'));
 }
 function thumb(c: Coin) {
@@ -462,10 +462,18 @@ async function card(a: Coin, b: Coin, name: string, note: string, acts: Kid[]) {
   return el('li', {}, pic, el('b', {}, name), el('span', {}, note), ...acts);
 }
 let trayRun = 0;
+/** What a coin in the wallet is worth now, and which half is carrying it. */
+function worth(r: Real & { shares: bigint }) {
+  const v = r.basket.value;
+  if (!v?.usd) return `${r.pair[0].symbol} and ${r.pair[1].symbol}, in your wallet`;
+  const lead = legOf(r, 0) >= legOf(r, 1) ? 0 : 1;
+  const day = v.change24hPct;
+  return `Worth ${usd(v.usd * Number(formatEther(r.shares)))}${day == null ? '' : `, ${day < 0 ? 'down' : 'up'} ${Math.abs(day).toFixed(1)}% today`}. ${r.pair[lead].symbol} is ${Math.round(legOf(r, lead) / 100)}% of it.`;
+}
 async function tray() {
   const mine = ++trayRun;
   const list = Object.values(saved).sort((x, y) => y.at - x.at).slice(0, 24);
-  const held = await Promise.all(mineReal.map((r) => card(...r.pair, r.basket.name, `${r.pair[0].symbol} and ${r.pair[1].symbol}, in your wallet`, [button('Split it', () => void openSplit(r), 'outline small')])));
+  const held = await Promise.all(mineReal.map((r) => card(...r.pair, r.basket.name, worth(r), [button('Split it', () => void openSplit(r), 'outline small')])));
   const free = await Promise.all(list.map(({ a, b }) => card(a, b, nameOf(a, b), `${a.symbol} and ${b.symbol}`, [])));
   if (mine !== trayRun) return;
   $('mine').replaceChildren(...held, ...free);
@@ -473,8 +481,13 @@ async function tray() {
     ? 'Coins you strike for fun are kept on this device. Coins you strike for real are in your wallet.'
     : 'Nothing here yet. Strike a pair and it lands in this tray.';
 }
+/** Montra has no route to some coins, and then nobody can strike more of a composite holding them from HYPE. */
+const recipeOf = (r: Real) => get<{ value: { hype: string | null } | null; recipe: { address: Address; route: { hops: Leg['hops'] } | null }[] }>(`/composites/${r.basket.address}`, 60_000);
+const canBuy = (r: Real) => recipeOf(r).then((d) => d.recipe.every((l) => same(l.address, ADDR.whype) || !!l.route?.hops.length), () => false);
 async function shelf() {
-  const items = await Promise.all(real.filter(even).slice(0, 12).map((r) => card(...r.pair, r.basket.name, `${mix(r)}, ${r.basket.heldUsd && r.basket.heldUsd >= 0.01 ? `${usd(r.basket.heldUsd)} inside` : 'under a cent inside'}`, [])));
+  const listed = real.filter((r) => even(r) && (r.basket.heldUsd ?? 0) >= 0.1).slice(0, 12);
+  const buyable = await Promise.all(listed.map(canBuy));
+  const items = await Promise.all(listed.filter((_, i) => buyable[i]).map((r) => card(...r.pair, r.basket.name, `${mix(r)}, ${usd(r.basket.heldUsd!)} inside`, [])));
   $('real-title').hidden = $('real-text').hidden = !items.length;
   $('real').replaceChildren(...items);
 }
@@ -517,9 +530,15 @@ async function openMint() {
 }
 async function mintBody() {
   const [a, b] = pair!;
-  const there = twin();
+  const same2 = twin();
+  const there = same2 && (await canBuy(same2)) ? same2 : undefined;
   const name = el('input', { value: nameOf(a, b), maxLength: 24, id: 'coin-name', autocomplete: 'off' });
   const amount = el('input', { value: spend, id: 'amount', inputMode: 'decimal', autocomplete: 'off' });
+  const friend = el('input', { id: 'friend', autocomplete: 'off', spellcheck: false, placeholder: '0x…' });
+  const gift = el('div', { hidden: true }, el('label', { htmlFor: 'friend' }, 'Their wallet address on Elysium'), friend);
+  const giving = button('Strike it for someone else', () => { gift.hidden = !gift.hidden; giving.textContent = gift.hidden ? 'Strike it for someone else' : 'Keep it myself'; whose.textContent = gift.hidden ? 'your' : 'their'; note.textContent = ''; if (!gift.hidden) friend.focus(); }, 'link');
+  const whose = el('span', {}, 'your');
+  friend.oninput = () => (note.textContent = '');
   const terms = el('div', { class: 'terms' });
   const go = el('button', { type: 'button', class: 'solid wide', disabled: true }, 'Getting a price');
   const note = el('p', { class: 'note' });
@@ -536,7 +555,7 @@ async function mintBody() {
     try { wei = parseEther(amount.value.trim() as `${number}`); if (wei <= 0n) throw 0; } catch { note.textContent = 'Enter an amount of HYPE, such as 0.05.'; go.textContent = 'Strike'; return; }
     spend = amount.value.trim();
     try {
-      const [A, B, Q, bal] = await Promise.all([asset(a.address, a.symbol), asset(b.address, b.symbol), quotes(), client.getBalance({ address: wallet.account! })]);
+      const [A, B, Q, bal] = await Promise.all([asset(a.address, a.symbol), asset(b.address, b.symbol), quotes(), client.getBalance({ address: wallet.account! }), noSnipeFee([a, b])]);
       if (!A || !B) throw new Error(`Montra has no route to ${A ? b.symbol : a.symbol} yet. Try another pair.`);
       if (A.blocked || B.blocked) throw new Error(`Montra has paused ${A.blocked ? a.symbol : b.symbol} in composites. Try another pair.`);
       const legs = await plan(recipe(A, B, (z) => Q.find((q) => same(q.address, z))), wei);
@@ -565,11 +584,13 @@ async function mintBody() {
   go.onclick = async () => {
     if (!quote) return;
     const q = quote;
+    const to = gift.hidden ? wallet.account! : friend.value.trim();
+    if (!isAddress(to) || same(to, NATIVE)) { note.textContent = 'That isn’t a full wallet address. It starts with 0x and has 42 characters.'; friend.focus(); return; }
     go.disabled = true;
     try {
       go.textContent = 'Checking it on Elysium';
       const title = name.value.trim() || nameOf(a, b);
-      const tx = await strikeTx(wallet.account!, title, twainSymbol(title) || 'TWAIN', q.legs);
+      const tx = await strikeTx(wallet.account!, title, twainSymbol(title) || 'TWAIN', q.legs, client, undefined, to);
       go.textContent = 'Confirm in your wallet';
       const receipt = await wallet.send(tx, () => (go.textContent = 'Striking'));
       const made = parseEventLogs({ abi: factoryAbi, eventName: 'CompositeCreated', logs: receipt.logs.filter((l) => same(l.address, ADDR.factory)) })[0];
@@ -578,7 +599,7 @@ async function mintBody() {
       const legsOf = (c: Coin) => ({ address: c.address, symbol: c.symbol, kind: 'launch', weightBps: 5000, imageUrl: c.imageUrl });
       own.unshift({ address, name: title, symbol: twainSymbol(title), creator: wallet.account!, createdAt: Date.now(), holders: 1, heldUsd: null, supply: '1000000000000000000', value: null, legs: [legsOf(a), legsOf(b)] });
       localStorage.setItem('twain.made', JSON.stringify(own));
-      done(title, address, receipt.transactionHash, a, b);
+      done(title, address, receipt.transactionHash, a, b, same(to, wallet.account!) ? null : to);
       void refreshMine();
     } catch (e) {
       note.textContent = wallet.explain(e);
@@ -589,23 +610,26 @@ async function mintBody() {
   let wait = 0;
   amount.oninput = () => { clearTimeout(wait); wait = window.setTimeout(price, 350); };
   $('mint-body').replaceChildren(
-    el('p', {}, `One transaction buys half ${a.symbol} and half ${b.symbol}, seals them in a new coin and puts it in your wallet.`),
+    el('p', {}, `One transaction buys half ${a.symbol} and half ${b.symbol}, seals them in a new coin and puts it in `, whose, ' wallet.'),
     el('label', { htmlFor: 'coin-name' }, 'Name'), name,
     el('label', { htmlFor: 'amount' }, 'HYPE to spend'), amount,
     el('div', { class: 'chips' }, ...['0.01', '0.05', '0.25', '1'].map((v) => button(v, () => { amount.value = v; void price(); }, 'outline small'))),
+    gift, el('p', { class: 'note' }, giving),
     terms, go, note,
     there ? el('p', { class: 'note' }, `Someone already struck this pair as ${there.basket.symbol}. `, button(`Strike more ${there.basket.symbol} instead`, () => void openMore(there), 'link')) : '',
     el('p', { class: 'fine' }, `Each coin’s own pool takes a trading fee${a.totalFeePips && b.totalFeePips ? `: ${a.totalFeePips / 1e4}% for ${a.symbol}, ${b.totalFeePips / 1e4}% for ${b.symbol}` : ''}. Twain adds nothing.`),
   );
   await price();
 }
-function done(title: string, address: Address, hash: string, a: Coin, b: Coin) {
+function done(title: string, address: Address, hash: string, a: Coin, b: Coin, friend: Address | null = null) {
   play('strike');
-  $('mint-title').textContent = `${title} is yours`;
+  $('mint-title').textContent = friend ? `${title} is theirs` : `${title} is yours`;
   const slotFor = el('div', { class: 'made' });
   void flatCoin(a, b, 200).then((c) => slotFor.append(c));
   $('mint-body').replaceChildren(slotFor,
-    el('p', {}, `It holds real ${a.symbol} and ${b.symbol}, and it’s in your wallet now. Split it any time from Your coins.`),
+    el('p', {}, friend
+      ? `It holds real ${a.symbol} and ${b.symbol}, and it’s in ${friend.slice(0, 6)}…${friend.slice(-4)} now. When they connect that wallet here, they can split it for both coins or for HYPE.`
+      : `It holds real ${a.symbol} and ${b.symbol}, and it’s in your wallet now. Split it any time from Your coins, for both coins or for HYPE.`),
     el('p', { class: 'links' }, el('a', { href: `https://composites.montramarkets.xyz/c/${address}`, target: '_blank', rel: 'noopener' }, 'See it on Montra'), el('a', { href: `https://elysium.kinetiq.xyz/tx/${hash}`, target: '_blank', rel: 'noopener' }, 'See the transaction')),
     button('Share it', () => void share(), 'solid wide'));
   $<HTMLDialogElement>('mint').addEventListener('close', () => ($('mint-title').textContent = 'Strike it for real'), { once: true });
@@ -620,6 +644,7 @@ async function openMore(r: Real) {
   body.replaceChildren(el('p', {}, `${r.basket.name} holds ${r.basket.legs.map((l) => `${(l.weightBps / 100).toFixed(0)}% ${l.symbol}`).join(' and ')}. You’ll get more of the same coin.`), go, note, button('Back', () => void mintBody(), 'outline wide'));
   try {
     const wei = parseEther(spend as `${number}`);
+    await noSnipeFee(r.pair);
     const detail = await get<{ value: { hype: string | null }; recipe: { address: Address; route: { hops: Leg['hops'] } | null }[] }>(`/composites/${r.basket.address}`, 10_000);
     const each = Number(detail.value.hype);
     if (!each) throw new Error('Montra has no price for this coin right now, so Twain can’t size it.');
@@ -647,6 +672,7 @@ async function openMore(r: Real) {
 
 async function openSplit(r: Real & { shares: bigint }) {
   const box = $<HTMLDialogElement>('mint');
+  const me = wallet.account!, coinAt = r.basket.address;
   const [a, b] = r.pair;
   $('mint-title').textContent = `Split ${r.basket.name}`;
   box.addEventListener('close', () => ($('mint-title').textContent = 'Strike it for real'), { once: true });
@@ -654,35 +680,67 @@ async function openSplit(r: Real & { shares: bigint }) {
   const note = el('p', { class: 'note' });
   note.setAttribute('role', 'status');
   const terms = el('div', { class: 'terms' });
-  $('mint-body').replaceChildren(el('p', {}, 'The coin is burned and both halves go straight to your wallet.'), terms, go, note);
+  const says = el('p');
+  const asCoins = button('Both coins', () => void show(false), 'outline small'), asHype = button('HYPE', () => void show(true), 'outline small');
+  $('mint-body').replaceChildren(el('div', { class: 'chips' }, asCoins, asHype), says, terms, go, note);
   box.showModal();
-  const ready = async () => {
+  const row = (k: string, v: string) => el('div', {}, el('dt', {}, k), el('dd', {}, v));
+  const inside = (async () => {
+    const [split, held] = await Promise.all([splitTx(me, coinAt, r.shares), client.readContract({ address: coinAt, abi: compositeAbi, functionName: 'assets' })]);
+    const info = await Promise.all(held.map(async (x) => { const c = r.pair.find((p) => same(p.address, x)); return c ? asset(c.address, c.symbol) : (await quotes()).find((q) => same(q.address, x)); }));
+    return { split, held, info, routes: info.map((x) => x?.route?.hops ?? []) };
+  })();
+  let turn = 0;
+  async function show(hypeOut: boolean) {
+    const mine = ++turn;
+    asCoins.setAttribute('aria-pressed', String(!hypeOut));
+    asHype.setAttribute('aria-pressed', String(hypeOut));
+    says.textContent = hypeOut ? 'The coin is burned, both halves are sold, and the HYPE goes to your wallet.' : 'The coin is burned and both halves go straight to your wallet.';
+    terms.replaceChildren();
+    note.textContent = '';
+    go.disabled = true;
+    go.textContent = hypeOut ? 'Getting a price' : 'Looking inside';
     try {
-      const [plan, held] = await Promise.all([splitTx(wallet.account!, r.basket.address, r.shares), client.readContract({ address: r.basket.address, abi: compositeAbi, functionName: 'assets' })]);
-      const info = await Promise.all(held.map(async (x) => { const c = r.pair.find((p) => same(p.address, x)); return c ? asset(c.address, c.symbol) : (await quotes()).find((q) => same(q.address, x)); }));
-      terms.replaceChildren(el('dl', {}, ...held.flatMap((x, i) => {
-        const symbol = info[i]?.symbol ?? r.pair.find((p) => same(p.address, x))?.symbol ?? 'Rewards';
-        const isHalf = r.pair.some((p) => same(p.address, x));
-        return !isHalf && plan.out[i]! < 10n ** 12n ? [] : [el('div', {}, el('dt', {}, isHalf ? symbol : `Rewards, in ${symbol}`), el('dd', {}, units(plan.out[i]!, info[i]?.decimals ?? 18)))];
-      })));
+      const { split, held, info, routes } = await inside;
+      const name = (i: number) => info[i]?.symbol ?? r.pair.find((p) => same(p.address, held[i]!))?.symbol ?? 'Rewards';
+      const isHalf = (i: number) => r.pair.some((p) => same(p.address, held[i]!));
+      if (hypeOut) {
+        const paid = await saleQuote(me, coinAt, r.shares, routes, split.first, split.out);
+        if (mine !== turn) return;
+        // A coin with no way back to HYPE comes out as itself.
+        const asItself = held.flatMap((x, i) => (routes[i]!.length || same(x, ADDR.whype) || split.out[i]! < 10n ** 12n ? [] : [row(`${name(i)}, unsold`, units(split.out[i]!, info[i]?.decimals ?? 18))]));
+        terms.replaceChildren(el('dl', {}, ...held.flatMap((_, i) => (isHalf(i) && paid[i]! > 0n ? [row(`${name(i)} sells for`, hype(paid[i]!))] : [])), ...asItself, row('You get about', hype(paid.reduce((s, x) => s + x, 0n)))));
+        note.textContent = `Your wallet will ask ${split.first ? 'three times: to collect waiting rewards, to' : 'twice: to'} let Montra’s contract take this coin, then to sell. Each coin’s pool charges its trading fee.`;
+        go.textContent = 'Split into HYPE';
+      } else {
+        if (mine !== turn) return;
+        terms.replaceChildren(el('dl', {}, ...held.flatMap((_, i) => (!isHalf(i) && split.out[i]! < 10n ** 12n ? [] : [row(isHalf(i) ? name(i) : `Rewards, in ${name(i)}`, units(split.out[i]!, info[i]?.decimals ?? 18))]))));
+        if (split.first) note.textContent = 'Your wallet will ask twice: once to collect waiting rewards, once to split.';
+        go.textContent = split.first ? 'Collect rewards and split' : 'Split it';
+      }
+      let first = split.first, allowed = false;
       go.disabled = false;
-      go.textContent = plan.first ? 'Collect rewards and split' : 'Split it';
-      if (plan.first) note.textContent = 'Your wallet will ask twice: once to collect waiting rewards, once to split.';
       go.onclick = async () => {
-        go.disabled = true;
+        go.disabled = asCoins.disabled = asHype.disabled = true;
         try {
-          if (plan.first) { go.textContent = 'Confirm collecting rewards'; await wallet.send(plan.first, () => (go.textContent = 'Collecting')); }
-          go.textContent = 'Confirm the split';
-          const receipt = await wallet.send(plan.split, () => (go.textContent = 'Splitting'));
+          if (first) { go.textContent = 'Confirm collecting rewards'; await wallet.send(first, () => (go.textContent = 'Collecting')); first = null; }
+          let last = split.split;
+          if (hypeOut) {
+            if (!allowed) { go.textContent = 'Confirm letting Montra take the coin'; await wallet.send(allowSale(coinAt, r.shares), () => (go.textContent = 'Allowing')); allowed = true; }
+            go.textContent = 'Checking the price';
+            last = await saleTx(me, coinAt, r.shares, routes);
+          }
+          go.textContent = hypeOut ? 'Confirm the sale' : 'Confirm the split';
+          const receipt = await wallet.send(last, () => (go.textContent = 'Splitting'));
           play('split');
-          $('mint-title').textContent = 'Both halves are back';
-          $('mint-body').replaceChildren(el('p', {}, `Your ${a.symbol} and ${b.symbol} are in your wallet.`), el('p', { class: 'links' }, el('a', { href: `https://elysium.kinetiq.xyz/tx/${receipt.transactionHash}`, target: '_blank', rel: 'noopener' }, 'See the transaction')));
+          $('mint-title').textContent = hypeOut ? 'Back in HYPE' : 'Both halves are back';
+          $('mint-body').replaceChildren(el('p', {}, hypeOut ? `Your ${a.symbol} and ${b.symbol} were sold and the HYPE is in your wallet.` : `Your ${a.symbol} and ${b.symbol} are in your wallet.`), el('p', { class: 'links' }, el('a', { href: `https://elysium.kinetiq.xyz/tx/${receipt.transactionHash}`, target: '_blank', rel: 'noopener' }, 'See the transaction')));
           void refreshMine();
-        } catch (e) { note.textContent = wallet.explain(e); go.disabled = false; go.textContent = 'Try again'; void 0; }
+        } catch (e) { note.textContent = wallet.explain(e); go.disabled = asCoins.disabled = asHype.disabled = false; go.textContent = 'Try again'; }
       };
-    } catch (e) { note.textContent = wallet.explain(e); go.textContent = 'Not available'; }
-  };
-  await ready();
+    } catch (e) { if (mine === turn) { note.textContent = wallet.explain(e); go.textContent = 'Not available'; } }
+  }
+  await show(false);
 }
 
 // ---------------------------------------------------------------- wallet and sound

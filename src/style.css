@@ -126,6 +126,7 @@ input:focus-visible { outline-offset: 0; border-color: var(--ink); }
 #results img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: var(--soft); }
 #results span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--quiet); }
 #results .none { padding: 12px; }
+.chips [aria-pressed='true'] { background: var(--ink); color: #fff; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .terms { min-height: 24px; margin: 18px 0; }
 .terms dl div { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid var(--soft); }

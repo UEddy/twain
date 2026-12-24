@@ -50,3 +50,15 @@ export const history = async (address: Address, hours = 48) => {
   const { candles } = await get<{ candles: Candle[] }>(`/tokens/${address}/candles?interval=1h&limit=${hours}`, 120_000);
   return candles.map((c) => ({ t: c.t, usd: Number(c.close) * (c.quoteUsd ?? 1) })).filter((c) => c.usd > 0);
 };
+
+const WINDOW = 31 * 60_000;
+/** For up to half an hour after launch a pool can charge buyers up to 99%, to stop snipers. Twain waits that out rather than pay it. */
+export async function noSnipeFee(coins: Pick<Coin, 'address' | 'symbol' | 'launchedAt'>[], now = Date.now()) {
+  const young = coins.filter((c) => !(c.launchedAt && now - c.launchedAt > WINDOW));
+  const ends = await Promise.all(young.map((c) => get<{ earlyBuyFeeUntil?: number; pool?: { earlyBuyFeeUntil?: number } }>(`/tokens/${c.address}`, 10_000).then((d) => d.pool?.earlyBuyFeeUntil ?? 0)
+    // Montra has no pool for a coin it didn't launch, such as a stock token, so there is no launch fee to wait for.
+    .catch((e: Error) => { if (/answered 404/.test(e.message)) return 0; throw e; })));
+  // A minute of slack, because the chain's clock decides and not this one.
+  const i = ends.findIndex((t) => t && now < t + 60_000);
+  if (i >= 0) throw new Error(`${young[i]!.symbol} has just launched, and its pool charges early buyers up to 99%. Twain can strike it in ${Math.ceil((ends[i]! + 60_000 - now) / 60_000)} min.`);
+}

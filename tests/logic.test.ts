@@ -66,3 +66,15 @@ test('paths name pools from the right end', () => {
   assert.deepEqual(path(hops, 'out').map((p) => p.intermediateCurrency), [NATIVE, q]);
   assert.deepEqual(path(hops, 'in').map((p) => p.intermediateCurrency), [q, t]);
 });
+
+test('a coin still charging its launch fee cannot be struck', async () => {
+  const { noSnipeFee } = await import('../src/api.ts');
+  const real = globalThis.fetch, now = Date.now();
+  globalThis.fetch = (async () => new Response(JSON.stringify({ pool: { earlyBuyFeeUntil: now + 5 * 60_000 } }))) as typeof fetch;
+  try {
+    const coin = (n: number, launchedAt: number) => ({ address: `0x${String(n).padStart(40, '0')}` as const, symbol: 'NEW', launchedAt });
+    await assert.rejects(noSnipeFee([coin(1, now - 60_000)], now), /up to 99%.*6 min/);
+    await noSnipeFee([coin(2, now - 3_600_000)], now);
+    await noSnipeFee([coin(1, now - 60_000)], now + 7 * 60_000);
+  } finally { globalThis.fetch = real; }
+});
