@@ -89,7 +89,17 @@ function halves() {
     $(id).onclick = go;
   };
   put('half-a', coin!.symbol, day ? `Paid ${usd(day)} per $1,000 in a day` : `Pays its holders in ${coin!.quote.symbol}`, 'Change coin', pickCoin);
-  put('half-b', basket!.symbol, inside(basket!), 'Change basket', pickBasket);
+  put('half-b', basket!.symbol, inside(basket!), 'More baskets', pickBasket);
+  for (const b of $('pick').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset['at'] === basket!.address));
+}
+/** The four baskets that pay everybody at once, on the first screen. The rest are in the picker. */
+function offer() {
+  $('pick').replaceChildren(el('span', {}, 'Get paid in'), ...shared.map((b) => {
+    const choose = button(b.symbol, () => { if (stage.stage !== 'moving' && !same(b.address, basket!.address)) void load(coin!, b, stage.stage === 'whole').then(() => say(`${coin!.symbol} would pay you in ${inside(b)}.`)); }, 'outline small');
+    choose.dataset['at'] = b.address;
+    choose.setAttribute('aria-label', `${b.symbol}: ${inside(b)}`);
+    return choose;
+  }));
 }
 
 function paint(at: 'apart' | 'moving' | 'whole') {
@@ -528,6 +538,7 @@ async function start() {
     shared = SHARED.flatMap((s) => baskets.filter((b) => same(b.address, s)));
     baskets = [...shared, ...baskets.filter((b) => !isShared(b) && (b.heldUsd ?? 0) > 1).sort((x, y) => (y.heldUsd ?? 0) - (x.heldUsd ?? 0))];
     if (!coins.length || !shared.length) throw new Error('empty');
+    offer();
   } catch {
     $('sub').textContent = 'Montra’s list of coins isn’t answering. Reload in a moment to try again.';
     return;

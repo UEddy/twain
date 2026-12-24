@@ -57,7 +57,16 @@ If you'd rather not wait, `take` converts your own pay at a price you sign, or h
 | [`Twain.sol`](contracts/src/Twain.sol) | Holds coins, tracks what each depositor is owed, and checks payouts. It has no owner, fee, upgrade or pause. |
 | [`Payer.sol`](contracts/src/Payer.sol) | Fills a payout. It swaps to HYPE through Montra's launch router if needed, then calls Montra's `zapIn`. Anyone can write a different one. |
 
-ELON, MEGACAP, COMPUTE and BEDROCK get shared payouts. With other composites you convert your own pay when you like.
+These four get shared payouts:
+
+| Basket | What it holds |
+| --- | --- |
+| ELON | SpaceX and Tesla stock tokens |
+| MEGACAP | S&P 500, Nasdaq and Nvidia stock tokens |
+| COMPUTE | Nvidia, SpaceX, ANT and Micron stock tokens |
+| BEDROCK | HYPE, KNTQ and MONTRA |
+
+We ran the full trip with all four. It cost 4 to 6 cents of gas to pay 15 holders, and COMPUTE cost the most because it holds the most tokens. With other composites you convert your own pay when you like.
 
 ## What has been checked
 
