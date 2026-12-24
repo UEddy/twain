@@ -1,36 +1,23 @@
-// The 99.9% check from the command line. Runs what the page's "For judges" section runs: strike a pair and split it,
-// simulated on live Elysium. Spends nothing and needs no key.
-//   node scripts/prove.ts BLOB CHAMELEON 0.05     one pair
-//   node scripts/prove.ts --sweep 40              that many different random pairs from today's 50 busiest coins
-import { formatEther, formatUnits } from 'viem';
-import { topCoins } from '../src/api.ts';
-import { hypeShare, rehearse, share } from '../src/rehearse.ts';
+// The simulation from the page, on the command line. It spends nothing and needs no key.
+//   npm run prove                     CHAMELEON and four more coins, paid in ELON
+//   npm run prove -- BLOB MEGACAP     any holder-paying coin and any shared basket
+import { formatEther } from 'viem';
+import { baskets, payingCoins } from '../src/api.ts';
+import { cheat, crew, rehearse } from '../src/rehearse.ts';
+import { earning } from '../src/vault.ts';
 
-const coins = await topCoins(50);
-const args = process.argv.slice(2);
-if (args[0] === '--sweep') {
-  const want = Number(args[1] ?? 40);
-  const pairs = coins.flatMap((a, i) => coins.slice(i + 1).map((b) => [a, b] as const)).sort(() => Math.random() - 0.5).slice(0, want);
-  let ok = 0, low = 100;
-  const paid: number[] = [];
-  const failed: string[] = [];
-  const work = [...pairs];
-  await Promise.all(Array.from({ length: 6 }, async () => {
-    for (let p = work.pop(); p; p = work.pop()) {
-      try { const r = await rehearse(p[0], p[1], '0.05'); ok++; low = Math.min(low, ...r.sides.map(share)); paid.push(hypeShare(r)); }
-      catch (e) { failed.push(`${p[0].symbol} + ${p[1].symbol}: ${(e as Error).message.split('\n')[0]!.slice(0, 160)}`); }
-    }
-  }));
-  console.log(`${ok} of ${pairs.length} random pairs struck and split. Least that came back of any side: ${low.toFixed(4)}%`);
-  paid.sort((x, y) => x - y);
-  if (paid.length) console.log(`Split straight into HYPE instead, the middle pair paid back ${paid[paid.length >> 1]!.toFixed(1)}% and the worst ${paid[0]!.toFixed(1)}%, after the pools' trading fees both ways`);
-  failed.forEach((f) => console.log('  failed', f));
-} else {
-  const [x = 'BLOB', y = 'CHAMELEON', hype = '0.05'] = args;
-  const find = (s: string) => coins.find((c) => c.symbol.toLowerCase() === s.toLowerCase()) ?? (() => { throw new Error(`${s} isn't in Montra's 50 busiest coins today`); })();
-  const r = await rehearse(find(x), find(y), hype);
-  console.log(`Struck ${x} + ${y} for ${formatEther(r.cost).slice(0, 8)} HYPE in one transaction, ${r.gas} gas. Coin received: ${formatEther(r.coin)}`);
-  r.sides.forEach((s) => console.log(`  ${s.symbol}: put in ${formatUnits(s.put, s.decimals)}, got back ${formatUnits(s.back, s.decimals)} (${share(s).toFixed(2)}%)`));
-  console.log(`Split straight into HYPE instead: ${formatEther(r.hype).slice(0, 8)} HYPE (${hypeShare(r).toFixed(1)}%), after the pools' trading fees both ways`);
-  console.log(`Block ${r.block}`);
-}
+const [name = 'CHAMELEON', into = 'ELON'] = process.argv.slice(2);
+const [coins, all] = await Promise.all([payingCoins(), baskets()]);
+const first = coins.find((c) => c.symbol.toLowerCase() === name.toLowerCase());
+const basket = all.find((b) => b.symbol.toLowerCase() === into.toLowerCase() && b.byMontra) ?? all.find((b) => b.symbol.toLowerCase() === into.toLowerCase());
+if (!first || !basket) throw new Error(`${first ? into : name} isn't on Montra's busy list today`);
+const rates = await earning(coins);
+const list = crew(first, coins, (c) => rates.get(c.address.toLowerCase())?.heldUsd ?? 0);
+const [r, refused] = await Promise.all([rehearse(list, basket.address), cheat(list, basket.address)]);
+const usd = basket.value?.usd ?? 0;
+const hype = 1 / Number(basket.value?.hype) * usd;
+console.log(`Block ${r.block}. ${r.people.length} real holders of ${list.map((c) => c.symbol).join(', ')}`);
+console.log(`One transaction turned an hour of pay (${formatEther(r.amount)} ${first.quote.symbol}) into ${formatEther(r.shares)} ${basket.symbol}, worth $${(Number(formatEther(r.shares)) * usd).toFixed(2)}`);
+console.log(`Gas ${r.gas}, about $${(Number(formatEther(r.gas * r.gasPrice)) * hype).toFixed(3)}. The asking price was met after ${(r.waited / 3600).toFixed(1)} hours`);
+r.people.forEach((p) => console.log(`  ${p.coin.symbol.padEnd(12)} ${p.who.slice(0, 8)} got $${(Number(formatEther(p.got)) * usd).toFixed(4)} of ${basket.symbol}, coins back in full: ${p.whole}`));
+refused.forEach((x) => console.log(`  ${x.refused ? 'Refused ' : 'ALLOWED '} ${x.what}`));

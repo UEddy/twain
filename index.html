@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Twain: strike two coins into one</title>
-    <meta name="description" content="Strike any two Montra coins into one real token, half of each. Split it into both coins again, or straight into HYPE." />
-    <meta property="og:title" content="Twain: strike two coins into one" />
-    <meta property="og:description" content="Strike any two Montra coins into one real token, half of each." />
+    <title>Twain: keep your coin, get paid in stocks</title>
+    <meta name="description" content="Put in a Montra coin that pays its holders. The coin stays yours, and its pay arrives as a basket of stock tokens." />
+    <meta property="og:title" content="Twain: keep your coin, get paid in stocks" />
+    <meta property="og:description" content="Put in a Montra coin that pays its holders. The coin stays yours, and its pay arrives as a basket of stock tokens." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://playtwain.vercel.app/" />
     <meta property="og:image" content="https://playtwain.vercel.app/card.png" />
@@ -19,7 +19,7 @@
       <a class="mark" href="/">Twain</a>
       <nav>
         <a class="keep" href="#judges">For judges</a>
-        <a href="#pairs">Pairs</a>
+        <a href="#paying">Coins that pay</a>
         <a href="#coins">Your coins</a>
         <button type="button" class="plain mute">Mute</button>
         <button id="wallet" type="button" class="outline">Connect wallet</button>
@@ -27,12 +27,12 @@
     </header>
 
     <main>
-      <section class="press" id="press" data-stage="apart" aria-label="The press">
+      <section class="press" id="press" data-stage="apart" aria-label="Your coin and its pay">
         <svg class="ground" id="ground" aria-hidden="true"><path id="ground-a" /><path id="ground-b" /></svg>
         <div class="stage" id="stage"></div>
         <div class="say" id="say">
-          <h1 id="title">Strike two coins into one</h1>
-          <p id="sub">Can’t pick just one Montra coin? Hold two in one real token, half of each. Split it whenever you like and take both halves back, or HYPE.</p>
+          <h1 id="title">Keep your coin, get paid in stocks</h1>
+          <p id="sub">Many Montra coins pay their holders. Put yours in Twain and that pay arrives as a basket of stock tokens instead. Take your coin back whenever you like.</p>
         </div>
         <button class="half left" id="half-a" type="button"></button>
         <button class="half right" id="half-b" type="button"></button>
@@ -43,12 +43,12 @@
       <section class="judges" id="judges">
         <div>
           <h2>For judges</h2>
-          <p>Try it without a wallet. The page simulates the whole trip on live Elysium with a pretend balance: buy both coins, mint the composite, then split it back into both coins or into HYPE. Nothing is signed or spent.</p>
+          <p id="judges-text">Try it without a wallet. The page takes real holders of real coins, copies live Elysium, and runs the whole trip. Nothing is signed or spent.</p>
           <div class="run">
-            <button id="run-one" type="button" class="solid" disabled>Simulate this pair</button>
-            <button id="run-ten" type="button" class="outline" disabled>Test 10 random pairs</button>
+            <button id="run-pay" type="button" class="solid" disabled>Pay real holders</button>
+            <button id="run-cheat" type="button" class="outline" disabled>Try to cheat it</button>
           </div>
-          <p class="links"><button id="watch" type="button" class="link">Watch the 37-second demo</button><a href="https://github.com/UEddy/twain" target="_blank" rel="noopener">Read the code</a><a href="https://github.com/UEddy/twain/blob/main/src/chain.ts" target="_blank" rel="noopener">See the transactions it builds</a></p>
+          <p class="links"><a href="https://github.com/UEddy/twain" target="_blank" rel="noopener">Read the code</a><a href="https://github.com/UEddy/twain/blob/main/contracts/src/Twain.sol" target="_blank" rel="noopener">Read the contract</a></p>
         </div>
         <div class="receipt" id="receipt" role="status"></div>
       </section>
@@ -61,58 +61,63 @@
         <div class="chart" id="chart"></div>
       </section>
 
-      <section class="pairs" id="pairs">
+      <section class="pairs" id="paying">
         <div class="lead">
-          <h2 id="pairs-title">1,225 pairs</h2>
-          <p id="pairs-text">Each diamond is one pair from today’s 50 busiest Montra coins. Strike a pair and its diamond fills with both colours.</p>
-          <p class="readout" id="readout">Pick a diamond to put its two coins in the press.</p>
+          <h2 id="paying-title">Coins that pay</h2>
+          <p>Each diamond is a busy Montra coin that shares its trading fees with whoever holds it. The bigger the diamond, the more it earned for each $1,000 held in the past day.</p>
+          <p class="readout" id="readout">Pick a diamond to put that coin in the press.</p>
         </div>
-        <div class="map"><canvas id="map" tabindex="0" role="application" aria-label="Map of all pairs. Use the arrow keys to move and Enter to put a pair in the press."></canvas></div>
+        <div class="map"><canvas id="map" tabindex="0" role="application" aria-label="Coins that pay their holders. Use the arrow keys to move and Enter to put a coin in the press."></canvas></div>
       </section>
 
       <section class="tray" id="coins">
         <div class="lead">
           <h2>Your coins</h2>
-          <p id="coins-text"></p>
+          <p id="coins-text">Connect a wallet, or paste any address to see which of its coins pay and what that would be in a basket.</p>
         </div>
-        <ul id="mine"></ul>
-        <h3 id="real-title" hidden>Two-coin composites already on Elysium</h3>
-        <p id="real-text" hidden>Made in Montra, in Twain or in other apps. Put the same two coins in the press and you can strike more.</p>
-        <ul id="real"></ul>
+        <form class="ask" id="ask">
+          <label class="live" for="who">Wallet address</label>
+          <input id="who" placeholder="Paste a wallet address, 0x…" autocomplete="off" spellcheck="false" />
+          <button class="outline" type="submit">See its coins</button>
+        </form>
+        <h3 id="in-title" hidden>In Twain</h3>
+        <ul id="in"></ul>
+        <h3 id="got-title" hidden>Baskets in the wallet</h3>
+        <ul id="got"></ul>
+        <h3 id="held-title" hidden>Coins that could be paying in a basket</h3>
+        <ul id="held"></ul>
+        <h3 id="pots-title" hidden>Pay waiting for everyone</h3>
+        <p id="pots-text" hidden>Anyone can press Pay everyone. It buys the basket for all the depositors in that row at once.</p>
+        <ul class="pots" id="pots"></ul>
       </section>
 
       <section class="facts">
-        <h2>What a twain is made of</h2>
+        <h2>How the cut works</h2>
         <dl>
-          <div><dt>Two real halves</dt><dd>Your HYPE buys equal value of both coins, and the pair is sealed inside a new token in your wallet. The amounts stay fixed from then on, so when one coin outruns the other it becomes the bigger half. It’s a Montra composite, so nobody can take the halves out except by splitting it.</dd></div>
-          <div><dt>99.9% comes back</dt><dd>We simulated striking and splitting 40 random pairs on live Elysium. Each gave back 99.9% of both coins. That counts coins, not dollars: prices move, and each coin’s pool takes a trading fee when you buy or sell. Montra locks the last 0.1% in the first coin of a pair so it can never be emptied.</dd></div>
-          <div><dt>One token to hold</dt><dd>Buy both coins in one go, send both in one transfer, or strike one straight into a friend’s wallet. Leave with both coins or with HYPE. There’s no lock and no waiting period.</dd></div>
-          <div><dt>Rewards from both sides</dt><dd>When a coin pays its holders, your twain collects for both halves and the rewards build up inside it. If there’s enough waiting outside to be worth a second signature, Twain collects that before you split.</dd></div>
+          <div><dt>The coin stays yours</dt><dd>Only the wallet that put a coin in can take it out, and there’s no lock, fee or waiting period. You can also sell it straight from Twain in one step, through the coin’s own Montra pool, at the price your wallet would get.</dd></div>
+          <div><dt>Its pay becomes a basket</dt><dd>Twain collects the HYPE, KNTQ or other token your coin pays and buys a Montra composite with it. One composite share stands for the whole basket, so one purchase can pay thousands of people their exact part.</dd></div>
+          <div><dt>One transaction pays everyone</dt><dd>Anyone can trigger a payout. They have to deliver at least the vault’s asking price, which starts 5% above the last one and falls until somebody can meet it. You can also skip the queue and convert your own pay at a price you sign.</dd></div>
+          <div><dt>Open it when you like</dt><dd>A basket share is a normal token in your wallet. Keep it, send it, sell it for HYPE, or open it into the actual tokens inside. Montra charges nothing to open one.</dd></div>
         </dl>
       </section>
     </main>
 
     <footer>
-      <p>Twain is an independent app built on Montra composites, not made by Montra. It has no contracts, no fee and no token of its own. Coins can fall to nothing, and two halves can fall together.</p>
+      <p>Twain is an independent app built on Montra composites, not made by Montra. Its contract has no owner and no fee, and it hasn’t been audited, so start small. Payouts depend on trading and can stop. Stock tokens follow a share’s price and aren’t shares.</p>
       <p><a href="https://montramarkets.xyz">Montra</a> <a href="https://composites.montramarkets.xyz">Composites</a> <a id="source" href="https://github.com/UEddy/twain">Source</a> <button type="button" class="plain mute">Mute</button></p>
     </footer>
 
     <dialog id="picker" aria-labelledby="picker-title">
       <form method="dialog">
         <div class="bar"><h2 id="picker-title">Pick a coin</h2><button class="plain" value="close">Close</button></div>
-        <input id="search" type="search" placeholder="Search 240,000 Montra coins" aria-label="Search Montra coins" autocomplete="off" spellcheck="false" />
+        <input id="search" type="search" autocomplete="off" spellcheck="false" />
       </form>
       <ul id="results"></ul>
     </dialog>
 
-    <dialog id="film" aria-label="Twain demo">
-      <form method="dialog" class="bar"><h2>Twain in 37 seconds</h2><button class="plain" value="close">Close</button></form>
-      <video id="film-video" src="/demo.mp4" poster="/demo.jpg" controls playsinline preload="none"></video>
-    </dialog>
-
-    <dialog id="mint" aria-labelledby="mint-title">
-      <form method="dialog" class="bar"><h2 id="mint-title">Strike it for real</h2><button class="plain" value="close">Close</button></form>
-      <div id="mint-body"></div>
+    <dialog id="sheet" aria-labelledby="sheet-title">
+      <form method="dialog" class="bar"><h2 id="sheet-title"></h2><button class="plain" value="close">Close</button></form>
+      <div id="sheet-body"></div>
     </dialog>
 
     <dialog id="wallets" aria-labelledby="wallets-title">

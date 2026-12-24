@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { Composite } from '../src/api.ts';
+import { basket, brief, inside } from '../src/basket.ts';
+import { NATIVE, path } from '../src/chain.ts';
+import { and, span, usd } from '../src/dom.ts';
+import { crew } from '../src/rehearse.ts';
 import { pairKey, seam, seamInCircle } from '../src/seam.ts';
-import { twainName, twainSymbol } from '../src/name.ts';
-import { ADDR, NATIVE, claimMask, path, recipe, type Asset } from '../src/chain.ts';
+import { PAYER, Q, TWAIN, deployTxs, rising, waitFor } from '../src/vault.ts';
 
-const asset = (n: number, rewardAsset: string | null = null, symbol = `T${n}`): Asset => ({
-  address: `0x${n.toString(16).padStart(40, '0')}`, symbol, name: symbol, decimals: 18, usd: 1,
-  rewardAsset: rewardAsset as Asset['rewardAsset'], launch: true, blocked: null, route: { hops: [] },
-});
-const whype = { ...asset(1), address: ADDR.whype, symbol: 'WHYPE', launch: false } as Asset;
+const at = (n: number) => `0x${n.toString(16).padStart(40, '0')}` as const;
+const DAY = 86_400;
 
 test('a pair has one cut, whichever side each coin is on', () => {
   assert.equal(pairKey('0xAb', '0x01'), pairKey('0x01', '0xaB'));
@@ -33,48 +34,48 @@ test('the cut enters and leaves the rim once', () => {
     assert.ok(line[0]!.y < 0 && line.at(-1)!.y > 0);
   }
 });
-test('names are sayable, short and never just one of the two', () => {
-  const coin = (symbol: string, name = symbol) => ({ symbol, name });
-  const words = ['BLOB', 'CHAMELEON', 'LEASH', 'EQTR', '67', 'e/acc', 'SPHINCS+', 'INK', 'TIDE', 'MONTRA', 'AGI', 'LONGCAT'];
-  for (const a of words) for (const b of words) {
-    if (a === b) continue;
-    const made = twainName(coin(a), coin(b));
-    assert.ok(made.length >= 3 && made.length <= 12, `${a}+${b}=${made}`);
-    assert.notEqual(made.toLowerCase(), a.toLowerCase());
-    assert.match(twainSymbol(made), /^[\p{L}\p{N}]{2,10}$/u);
-  }
-});
-test('holder rewards are collected, and the token that pays them is held', () => {
-  const made = recipe(asset(9, NATIVE), asset(5, NATIVE), () => whype);
-  assert.deepEqual(made.map((p) => p.asset.symbol), ['T5', 'T9', 'WHYPE']);
-  assert.equal(claimMask(made), 0b011n);
-  assert.deepEqual(made.map((p) => p.floor), [false, false, true]);
-});
-test('a coin paying rewards in its own partner needs no third token', () => {
-  const partner = asset(3);
-  const made = recipe(asset(7, partner.address), partner, () => undefined);
-  assert.equal(made.length, 2);
-  assert.equal(claimMask(made), 0b10n);
-});
-test('a reward token Twain cannot hold stops the strike instead of losing rewards', () => {
-  assert.throws(() => recipe(asset(7, asset(8).address), asset(2), () => undefined), /can't hold/);
-});
 test('paths name pools from the right end', () => {
-  const [q, t] = [asset(2).address, asset(1).address];
+  const [q, t] = [at(2), at(1)];
   const hop = (a: string, b: string) => ({ kind: 'launch', currency0: a, currency1: b, fee: 1, tickSpacing: 1, hooks: NATIVE }) as never;
-  const hops = [hop(NATIVE, q), hop(t, q)];
-  assert.deepEqual(path(hops, 'out').map((p) => p.intermediateCurrency), [NATIVE, q]);
-  assert.deepEqual(path(hops, 'in').map((p) => p.intermediateCurrency), [q, t]);
+  assert.deepEqual(path([hop(NATIVE, q), hop(t, q)], NATIVE).map((p) => p.intermediateCurrency), [q, t]);
+  assert.deepEqual(path([hop(t, q), hop(NATIVE, q)], t).map((p) => p.intermediateCurrency), [q, NATIVE]);
 });
-
-test('a coin still charging its launch fee cannot be struck', async () => {
-  const { noSnipeFee } = await import('../src/api.ts');
-  const real = globalThis.fetch, now = Date.now();
-  globalThis.fetch = (async () => new Response(JSON.stringify({ pool: { earlyBuyFeeUntil: now + 5 * 60_000 } }))) as typeof fetch;
-  try {
-    const coin = (n: number, launchedAt: number) => ({ address: `0x${String(n).padStart(40, '0')}` as const, symbol: 'NEW', launchedAt });
-    await assert.rejects(noSnipeFee([coin(1, now - 60_000)], now), /up to 99%.*6 min/);
-    await noSnipeFee([coin(2, now - 3_600_000)], now);
-    await noSnipeFee([coin(1, now - 60_000)], now + 7 * 60_000);
-  } finally { globalThis.fetch = real; }
+test('coins are listed in the rising order the contract insists on', () => {
+  assert.deepEqual(rising([at(9), at(0xaaaa), at(2)]), [at(2), at(9), at(0xaaaa)]);
+  const mixed = ['0xB000000000000000000000000000000000000000', '0xa000000000000000000000000000000000000000'] as const;
+  assert.deepEqual(rising([...mixed]), [mixed[1], mixed[0]]);
+});
+test('the asking price is met at once above it, and halves each day below it', () => {
+  const last = 100n * Q;
+  assert.equal(waitFor(last, 106n * Q), 0);
+  assert.equal(waitFor(last, 105n * Q), 0);
+  assert.ok(Math.abs(waitFor(last, (105n * Q) / 2n) - DAY) <= 1);
+  assert.ok(Math.abs(waitFor(last, (105n * Q) / 4n) - 2 * DAY) <= 1);
+  assert.ok(Math.abs(waitFor(last, (105n * Q * 3n) / 4n) - DAY / 2) <= 1);
+  assert.equal(waitFor(last, 0n), Infinity);
+});
+test('both contracts go through the deterministic deployer', () => {
+  for (const t of deployTxs()) assert.equal(t.to.toLowerCase(), '0x4e59b44847b379578588920ca78fbf26c0b4956c');
+  assert.notEqual(TWAIN, PAYER);
+});
+test('one payout only mixes coins that pay in the same token', () => {
+  const coin = (n: number, pays: string | null) => ({ address: at(n), quote: { address: pays ?? NATIVE, native: !pays } }) as never;
+  const all = [coin(1, null), coin(2, at(77)), coin(3, null), coin(4, null)];
+  assert.deepEqual(crew(all[0]!, all, (c) => (c.address === at(4) ? 10 : 5000)).map((c) => c.address), [at(1), at(3)]);
+});
+test('a basket is described by what is inside', () => {
+  const make = (symbol: string, legs: [string, number][]) => basket({ address: at(5), symbol, name: symbol, legs: legs.map(([s, w], i) => ({ address: at(i + 10), symbol: s, weightBps: w })) } as unknown as Composite);
+  const elon = make('ELON', [['EQSPCX', 4000], ['EQTSLA', 6000]]);
+  assert.equal(brief(elon), 'Tesla and SpaceX');
+  assert.equal(inside(elon), 'Tesla and SpaceX stock tokens');
+  const rock = make('BEDROCK', [['WHYPE', 5000], ['KNTQ', 4950], ['DUST', 50]]);
+  assert.equal(inside(rock), 'HYPE and KNTQ');
+  assert.equal(brief(make('MEGACAP', [['wSPYx', 5000], ['wQQQx', 3000], ['wNVDAx', 2000]])), 'MEGACAP');
+});
+test('numbers read the way people write them', () => {
+  assert.equal(and(['a', 'b', 'c']), 'a, b and c');
+  assert.equal(usd(1234.5), '$1,235');
+  assert.equal(usd(0.0073), '$0.0073');
+  assert.equal(span(3 * 3.6e6), '3 hours');
+  assert.equal(span(72 * 3.6e6), '3 days');
 });

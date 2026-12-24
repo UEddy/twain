@@ -1,5 +1,5 @@
 // Montra's public API. Display data only: every address that receives value is pinned in chain.ts or asked of the factory.
-import type { Address } from 'viem';
+import type { Address, Hex } from 'viem';
 import type { Asset } from './chain.ts';
 
 const BASE = 'https://api.montramarkets.xyz/api';
@@ -26,40 +26,46 @@ export type Coin = {
   marketCapUsd: number | null; volume24hUsd: number | null; change24hPct: number | null; holders: number; launchedAt: number;
   /** The coin's own pool fee, in millionths. */
   totalFeePips?: number;
-  /** One of the tokens Montra prices composites in, such as WHYPE, KNTQ or a tokenized stock. */
-  listed?: boolean;
+  poolId?: Hex;
+  /** Set for a basket: the names to inscribe on its half of the coin. */
+  words?: string[];
+  /** 'holders' when the coin pays its trading fees to whoever holds it. */
+  recipientKind?: string;
+  /** What it's paired with, which is also what it pays its holders in. */
+  quote: { address: Address; symbol: string; decimals: number; native: boolean; usd: number | null };
 };
-export type Basket = {
+export type Composite = {
   address: Address; name: string; symbol: string; creator: Address; createdAt: number; holders: number; heldUsd: number | null;
-  supply: string; createdTx?: string; value: { usd: number | null; hype: string | null; change24hPct: number | null } | null;
+  byMontra?: boolean; inKindOnly?: boolean; supply: string; createdTx?: string; value: { usd: number | null; hype: string | null; change24hPct: number | null } | null;
   legs: { address: Address; symbol: string; kind: string; weightBps: number; imageUrl: string | null }[];
 };
-type Candle = { t: number; close: string; quoteUsd: number | null };
 
-export const topCoins = (limit = 60) => get<{ tokens: Coin[] }>(`/tokens?sort=volume&limit=${limit}`).then((r) => r.tokens);
-/** Launched coins, with the tokens Montra lists for composites ahead of any launch that borrowed their ticker. */
-export const searchCoins = async (q: string): Promise<Coin[]> => {
-  const [found, held] = await Promise.all([get<{ tokens: Coin[] }>(`/tokens?search=${encodeURIComponent(q)}&limit=12`).then((r) => r.tokens), quotes().catch(() => [])]);
-  const want = q.toLowerCase();
-  const listed = held.filter((x) => x.route || /^whype$/i.test(x.symbol)).filter((x) => x.address.toLowerCase() === want || x.symbol.toLowerCase().includes(want) || (x.name ?? '').toLowerCase().includes(want));
-  const is = (x: { address: string }) => (c: { address: string }) => c.address.toLowerCase() === x.address.toLowerCase();
-  return [
-    ...listed.map((x) => found.find(is(x)) ?? { address: x.address, symbol: x.symbol, name: x.name ?? x.symbol, imageUrl: x.imageUrl ?? null, priceUsd: x.usd, marketCapUsd: null, volume24hUsd: null, change24hPct: null, holders: 0, launchedAt: 0 }).map((c) => ({ ...c, listed: true })),
-    ...found.filter((c) => !listed.some(is(c))),
-  ];
-};
-export async function baskets(): Promise<Basket[]> {
-  const all: Basket[] = [];
+const paysHolders = (c: Coin) => c.recipientKind === 'holders' && !!c.priceUsd;
+/** Coins that pay their holders, busiest first. */
+export async function payingCoins(pages = 3): Promise<Coin[]> {
+  const all = await Promise.all(Array.from({ length: pages }, (_, i) => get<{ tokens: Coin[] }>(`/tokens?sort=volume&limit=100&page=${i + 1}`).then((r) => r.tokens, (e) => { if (!i) throw e; return []; })));
+  return all.flat().filter(paysHolders).filter((c, i, l) => l.findIndex((x) => x.address === c.address) === i);
+}
+export const searchCoins = async (q: string) => (await get<{ tokens: Coin[] }>(`/tokens?search=${encodeURIComponent(q)}&limit=40`)).tokens.filter(paysHolders);
+export const oneCoin = (address: Address) => get<Coin | { token: Coin }>(`/tokens/${address}`).then((r) => ('token' in r ? r.token : r));
+/** What a wallet holds, for the coins that pay their holders. */
+export const heldCoins = (wallet: Address) => get<{ holdings: (Coin & { balance?: string; valueUsd?: number })[] }>(`/wallets/${wallet}/holdings?limit=100`, 15_000).then((r) => r.holdings.filter(paysHolders));
+/** Wallets holding a coin, largest first. */
+export const holdersOf = (address: Address, limit = 25) => get<Record<string, unknown>>(`/tokens/${address}/holders?limit=${limit}`, 120_000).then((r) => (Object.values(r).find(Array.isArray) ?? []) as { address?: Address; holder?: Address; balance?: string; amount?: string }[]);
+/** Payments a coin has made to all its holders, newest first. */
+export const payouts = (address: Address) => get<{ events: { kind: string; t: number; amount: string }[] }>(`/tokens/${address}/rewards?limit=200`, 120_000).then((r) => r.events.filter((e) => e.kind === 'RewardsDistributed'));
+export async function baskets(): Promise<Composite[]> {
+  const all: Composite[] = [];
   let next: string | null = '';
   for (let page = 0; next !== null && page < 10; page++) {
-    const r: { composites: Basket[]; next?: string | null } = await get(`/composites?limit=100${next ? `&cursor=${encodeURIComponent(next)}` : ''}`, 15_000);
+    const r: { composites: Composite[]; next?: string | null } = await get(`/composites?limit=100${next ? `&cursor=${encodeURIComponent(next)}` : ''}`, 15_000);
     all.push(...r.composites);
     next = r.next ?? null;
   }
   return all;
 }
 /** The composites Montra says a wallet holds. */
-export const heldBy = (wallet: Address) => get<{ held: { composite: Basket }[] }>(`/wallets/${wallet}/composites`, 10_000).then((r) => r.held.map((h) => h.composite));
+export const heldBy = (wallet: Address) => get<{ held: { composite: Composite }[] }>(`/wallets/${wallet}/composites`, 10_000).then((r) => r.held.map((h) => h.composite));
 export const quotes = () => get<{ assets: Asset[] }>('/composites/assets?limit=100', 60_000).then((r) => r.assets);
 export const asset = async (address: Address, symbol: string): Promise<Asset | undefined> => {
   const near = await get<{ assets: Asset[] }>(`/composites/assets?search=${encodeURIComponent(address)}`, 20_000).catch(() => ({ assets: [] as Asset[] }));
@@ -68,20 +74,3 @@ export const asset = async (address: Address, symbol: string): Promise<Asset | u
   const byName = await get<{ assets: Asset[] }>(`/composites/assets?search=${encodeURIComponent(symbol)}`, 20_000);
   return byName.assets.find((x) => x.address.toLowerCase() === address.toLowerCase());
 };
-/** Hourly closes in dollars, oldest first. */
-export const history = async (address: Address, hours = 48) => {
-  const { candles } = await get<{ candles: Candle[] }>(`/tokens/${address}/candles?interval=1h&limit=${hours}`, 120_000);
-  return candles.map((c) => ({ t: c.t, usd: Number(c.close) * (c.quoteUsd ?? 1) })).filter((c) => c.usd > 0);
-};
-
-const WINDOW = 31 * 60_000;
-/** For up to half an hour after launch a pool can charge buyers up to 99%, to stop snipers. Twain waits that out rather than pay it. */
-export async function noSnipeFee(coins: Pick<Coin, 'address' | 'symbol' | 'launchedAt'>[], now = Date.now()) {
-  const young = coins.filter((c) => !(c.launchedAt && now - c.launchedAt > WINDOW));
-  const ends = await Promise.all(young.map((c) => get<{ earlyBuyFeeUntil?: number; pool?: { earlyBuyFeeUntil?: number } }>(`/tokens/${c.address}`, 10_000).then((d) => d.pool?.earlyBuyFeeUntil ?? 0)
-    // Montra has no pool for a coin it didn't launch, such as a stock token, so there is no launch fee to wait for.
-    .catch((e: Error) => { if (/answered 404/.test(e.message)) return 0; throw e; })));
-  // A minute of slack, because the chain's clock decides and not this one.
-  const i = ends.findIndex((t) => t && now < t + 60_000);
-  if (i >= 0) throw new Error(`${young[i]!.symbol} has just launched, and its pool charges early buyers up to 99%. Twain can strike it in ${Math.ceil((ends[i]! + 60_000 - now) / 60_000)} min.`);
-}

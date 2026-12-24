@@ -22,7 +22,10 @@ async function make(coin: Coin): Promise<Art> {
   const img = coin.imageUrl ? await image(coin.imageUrl).catch(() => null) : null;
   let hue = [...coin.address].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
   let chroma = 0.11;
-  if (img) {
+  if (coin.words) {
+    inscribe(ctx, coin.words);
+    chroma = 0;
+  } else if (img) {
     const side = Math.min(img.naturalWidth, img.naturalHeight) || 1;
     ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, SIZE, SIZE);
     const found = dominant(ctx);
@@ -47,6 +50,24 @@ async function make(coin: Coin): Promise<Art> {
   soft.filter = 'grayscale(1) blur(2.5px)';
   soft.drawImage(canvas, 0, 0, 256, 256);
   return { canvas, relief, grey: chroma < 0.02, ground: `oklch(0.83 ${chroma} ${hue})`, deep: `oklch(0.6 ${Math.min(chroma * 1.4, 0.16)} ${hue})` };
+}
+
+/** A basket's half is struck with the names inside it, gold on ink. Written twice, so the back reads as well as the front. */
+function inscribe(ctx: CanvasRenderingContext2D, words: string[]) {
+  ctx.fillStyle = '#1d1c38';
+  ctx.fillRect(0, 0, SIZE, SIZE);
+  ctx.fillStyle = '#efc566';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const row = (SIZE * (words.length > 3 ? 0.66 : words.length > 2 ? 0.56 : 0.4)) / words.length;
+  words.forEach((word, i) => {
+    const off = ((i - (words.length - 1) / 2) * row) / SIZE;
+    // The rim curves in, so lines away from the middle get less room.
+    const room = SIZE * (0.35 - Math.abs(off) * 0.28);
+    let size = Math.min(112, row * 0.98);
+    do ctx.font = `700 ${(size -= 2)}px "Grenze Gotisch Variable", serif`; while (ctx.measureText(word).width > room && size > 26);
+    for (const x of [0.27 + Math.abs(off) * 0.12, 0.73 - Math.abs(off) * 0.12]) ctx.fillText(word, SIZE * x, SIZE * (0.5 + off));
+  });
 }
 
 function image(src: string) {
@@ -125,14 +146,14 @@ export async function flatCoin(a: Coin, b: Coin, px: number) {
 }
 
 /** The picture people post: the page's own two-colour cut with the coin on it. */
-export async function shareCard(a: Coin, b: Coin, name: string, lines: [string, string]) {
+export async function shareCard(a: Coin, b: Coin, title: string[], lines: string[]) {
   const [W, H] = [1200, 630];
   const canvas = document.createElement('canvas');
   [canvas.width, canvas.height] = [W, H];
   const ctx = canvas.getContext('2d')!;
   const [x, y] = await Promise.all([art(a), art(b)]);
   const key = pairKey(a.address, b.address);
-  const [cx, cy, r] = [880, 315, 232];
+  const [cx, cy, r] = [890, 315, 232];
   ctx.fillStyle = groundFor(y, 1);
   ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = groundFor(x, 0);
@@ -152,12 +173,12 @@ export async function shareCard(a: Coin, b: Coin, name: string, lines: [string, 
   drawCoin(ctx, x, y, key, cx, cy, r);
   ctx.fillStyle = '#1d1c38';
   ctx.textBaseline = 'alphabetic';
-  let size = 128;
-  do ctx.font = `700 ${(size -= 4)}px "Grenze Gotisch Variable", serif`; while (ctx.measureText(name).width > 540);
-  ctx.fillText(name, 64, 330);
-  ctx.font = '500 32px "Schibsted Grotesk Variable", sans-serif';
-  ctx.fillText(lines[0], 66, 392);
-  ctx.fillText(lines[1], 66, 438);
+  let size = 104;
+  do ctx.font = `700 ${(size -= 4)}px "Grenze Gotisch Variable", serif`; while (Math.max(...title.map((t) => ctx.measureText(t).width)) > 560);
+  title.forEach((t, i) => ctx.fillText(t, 64, 262 + i * size * 0.94));
+  const foot = 262 + (title.length - 1) * size * 0.94 + 62;
+  ctx.font = '500 30px "Schibsted Grotesk Variable", sans-serif';
+  lines.forEach((t, i) => ctx.fillText(t, 66, foot + i * 42));
   ctx.font = '600 44px "Grenze Gotisch Variable", serif';
   ctx.fillText('Twain', 64, 96);
   return canvas;

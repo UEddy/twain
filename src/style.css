@@ -168,3 +168,20 @@ input:focus-visible { outline-offset: 0; border-color: var(--ink); }
   html { scroll-behavior: auto; }
   .stage { transition: none; }
 }
+
+/* The parts that came with the vault. */
+.chart .area { opacity: 0.75; }
+.chart .faint { font-weight: 500; fill: var(--quiet); }
+.ask { display: flex; flex-wrap: wrap; gap: 12px; max-width: 620px; margin-top: 26px; }
+.ask input { flex: 1 1 260px; width: auto; height: 46px; margin: 0; background: #fff; }
+.tray .pots { display: block; margin-top: 18px; }
+.pots li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 14px 0; border-top: 1px solid var(--soft); }
+.tray .pots li b { margin: 0; }
+.tray .pots li .small { margin: 0 0 0 auto; }
+.mark-gold { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--ink); font: 700 24px/1 var(--gothic); }
+#results .mark-gold { color: #efc566; }
+#sheet .wide { margin-top: 14px; }
+#sheet dl div { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid var(--soft); }
+#sheet dd { font-weight: 600; text-align: right; }
+#sheet dl { margin-top: 16px; }
+.addresses dd { font-size: 13px; overflow-wrap: anywhere; max-width: 24ch; }

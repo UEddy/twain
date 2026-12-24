@@ -1,6 +1,7 @@
 // The visitor's own wallet. Twain never holds a key or a balance: it hands over a transaction and waits for the receipt.
 import { BaseError, createWalletClient, custom, decodeErrorResult, getAddress, type Address, type EIP1193Provider, type Hex } from 'viem';
 import { PUBLIC_RPC, client, zapAbi, elysium, type Tx } from './chain.ts';
+import { twainAbi } from './vault.ts';
 
 type Detail = { info: { rdns: string; name: string; icon: string }; provider: EIP1193Provider };
 const found = new Map<string, Detail>();
@@ -70,7 +71,7 @@ function reason(e: unknown): string {
   if (!(e instanceof BaseError)) return '';
   let data: Hex | undefined;
   e.walk((x) => { const d = (x as { data?: unknown }).data; if (typeof d === 'string' && d.startsWith('0x')) data = d as Hex; return false; });
-  try { return data ? decodeErrorResult({ abi: zapAbi, data }).errorName : ''; } catch { return ''; }
+  try { return data ? decodeErrorResult({ abi: [...twainAbi, ...zapAbi], data }).errorName : ''; } catch { return ''; }
 }
 
 /** What went wrong, in words, and what to do about it. */
@@ -82,8 +83,12 @@ export function explain(e: unknown): string {
   if (/429|rate limit/i.test(all)) return "Elysium's RPC is busy. Wait a few seconds and try again.";
   if (/timed out|timeout/i.test(all)) return 'No receipt yet. Check the transaction in your wallet before you try again.';
   if (/Expired/.test(all)) return 'That price ran out. Try again for a fresh one.';
-  if (/PartialFill/i.test(all)) return 'There isn’t enough of one of these coins for sale at that size. Try less HYPE.';
+  if (/BelowAsk/.test(all)) return 'The vault is asking a little more than the market gives right now. The asking price falls by the minute, so try again later.';
+  if (/TooSoon/.test(all)) return 'There isn’t enough waiting in this pot to share out yet.';
+  if (/NotAMontraCoin/.test(all)) return 'Twain only takes coins launched on Montra that pay their holders.';
+  if (/^Nothing/.test(all)) return 'Nothing has built up yet. Payouts arrive over about an hour after the coin is traded.';
+  if (/PartialFill/i.test(all)) return 'There isn’t enough of one of these coins for sale at that size. Try a smaller amount.';
   if (/Slipped|OverMax|Short|TooMuchRequested|TooLittle/.test(all)) return 'The price moved while you were deciding. Try again for a fresh quote.';
-  if (err.shortMessage) return `Elysium refused this strike: ${err.shortMessage.slice(0, 140)}`;
+  if (err.shortMessage) return `Elysium refused this: ${err.shortMessage.slice(0, 140)}`;
   return err.message?.slice(0, 180) ?? 'That didn’t work. Try again.';
 }
