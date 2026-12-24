@@ -48,7 +48,7 @@
             <button id="run-pay" type="button" class="solid" disabled>Pay real holders</button>
             <button id="run-cheat" type="button" class="outline" disabled>Try to cheat it</button>
           </div>
-          <p class="links"><a href="https://github.com/UEddy/twain" target="_blank" rel="noopener">Read the code</a><a href="https://github.com/UEddy/twain/blob/main/contracts/src/Twain.sol" target="_blank" rel="noopener">Read the contract</a></p>
+          <p class="links"><button id="watch" type="button" class="link">Watch the 37-second demo</button><a href="https://github.com/UEddy/twain" target="_blank" rel="noopener">Read the code</a><a href="https://github.com/UEddy/twain/blob/main/contracts/src/Twain.sol" target="_blank" rel="noopener">Read the contract</a></p>
         </div>
         <div class="receipt" id="receipt" role="status"></div>
       </section>
@@ -113,6 +113,11 @@
         <input id="search" type="search" autocomplete="off" spellcheck="false" />
       </form>
       <ul id="results"></ul>
+    </dialog>
+
+    <dialog id="film" aria-label="Twain demo">
+      <form method="dialog" class="bar"><h2>Twain in 37 seconds</h2><button class="plain" value="close">Close</button></form>
+      <video id="film-video" src="/demo.mp4" poster="/demo.jpg" controls playsinline preload="none"></video>
     </dialog>
 
     <dialog id="sheet" aria-labelledby="sheet-title">

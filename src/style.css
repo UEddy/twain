@@ -185,3 +185,18 @@ input:focus-visible { outline-offset: 0; border-color: var(--ink); }
 #sheet dd { font-weight: 600; text-align: right; }
 #sheet dl { margin-top: 16px; }
 .addresses dd { font-size: 13px; overflow-wrap: anywhere; max-width: 24ch; }
+.tray .pots li .soon { margin-left: auto; }
+@media (max-width: 760px) {
+  .press { min-height: 740px; }
+}
+@media (max-width: 374px) {
+  .press { min-height: 780px; }
+  .mark { font-size: 30px; }
+  .top { padding-inline: 16px; gap: 8px; }
+  .top nav { gap: 10px; }
+  .top nav a { font-size: 15px; }
+  #wallet { padding-inline: 12px; font-size: 15px; }
+  .acts .big { padding-inline: 18px; font-size: 16px; }
+  [data-stage='whole'] .acts { gap: 8px 6px; }
+  [data-stage='whole'] .acts .outline { padding-inline: 12px; font-size: 15px; }
+}

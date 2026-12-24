@@ -1,73 +1,81 @@
 # Twain
 
-![Chamepe, a coin struck from CHAMELEON and HYPEPE](public/card.png)
+![A coin whose left half is CHAMELEON and whose right half reads SpaceX and Tesla](public/card.png)
 
-Can't pick just one Montra coin? Strike any two into one real token, half of each. Split it whenever you like and take both halves back, or HYPE.
+Keep your Montra coin and get its pay in stock tokens.
 
-*Twain* is the old English word for two. When two people made a deal in the Middle Ages, the scribe wrote it out twice on one sheet and cut the sheet along a jagged line. Only the true halves fit back together. Each pair of coins in Twain gets its own jagged cut, worked out from the two token addresses, and that cut runs through the coin and the whole page.
+Many Montra coins pay their holders in HYPE or KNTQ. Put yours in Twain and that pay arrives as a [Montra composite](https://composites.montramarkets.xyz) you choose, such as ELON, a basket of SpaceX and Tesla stock tokens. The coin stays yours, and you can take it out or sell it whenever you like.
+
+*Twain* is the old English word for two. When two people made a deal in the Middle Ages, the scribe wrote it out twice on one sheet and cut the sheet along a jagged line. Only the true halves fit back together. Here one half is your coin and the other is what it pays you.
 
 Built for the Montra Composites Competition, December 2026.
 
 ## For judges
 
-Open [playtwain.vercel.app/#judges](https://playtwain.vercel.app/#judges) and press **Simulate**. The page simulates the whole trip on live Elysium state with a pretend balance: buy both coins, mint the composite, then split it back into both coins or into HYPE. You don't need a wallet or any HYPE, and nothing is signed or spent. It runs the steps a wallet would sign. The receipt shows how much of each coin came back, and what splitting into HYPE would pay.
+Open [playtwain.vercel.app/#judges](https://playtwain.vercel.app/#judges). You don't need a wallet, and nothing is signed or spent.
 
-**Test 10 random pairs** checks the 99.9% below on ten pairs picked in front of you.
+- **Pay real holders** takes the largest real holders of five coins and copies live Elysium. Their coins go in, an hour of pay arrives, one transaction turns it into a basket for all of them, and their coins come back out.
+- **Try to cheat it** makes the same start, then tries to steal the payout six ways. The contract refuses all six.
 
-[Watch the 37-second demo](https://playtwain.vercel.app/demo.mp4).
-
-## Try it
-
-You don’t need a wallet to play. Open [playtwain.vercel.app](https://playtwain.vercel.app), press **Strike**, and drag the coin to turn it over. The back shows the other half of each logo. **New pair** picks two more coins. The map lower down holds all 1,225 pairs you can make from Montra's 50 busiest coins, and a diamond lights up when you strike its pair.
-
-**Strike it for real** mints the coin on Elysium from your own wallet. 0.01 HYPE is enough.
-
-## Why hold a twain
-
-- **One buy, one token.** Back two coins at once without choosing between them, and collect holder rewards from both.
-- **One way out.** Split it into both coins, or straight into HYPE without selling each half yourself.
-- **Easy to give.** Strike a coin straight into a friend's wallet. They can split it whenever they like.
-
-The amounts inside never change. If one coin outruns the other, it becomes the bigger half, and Your coins shows which one is ahead.
+[Watch the 37-second demo](https://playtwain.vercel.app/demo.mp4), or read [the contract](contracts/src/Twain.sol).
 
 ## The number
 
-**99.9%** of both coins come back when you split.
+**4 cents** of gas pays 15 holders across five coins in one transaction.
 
-We took 40 random pairs from the 50 busiest coins and simulated the full trip on live Elysium: buy both sides, mint, redeem. All 40 worked, and the least that came back of any side was 99.8999%. Montra's contract locks the other 0.1% inside a new composite for good, so its supply can never reach zero.
+We ran it on live Elysium at block 30,778,764, with holders of CHAMELEON, MAX, EACCAT, HYPEPE and KORILA. An hour of their pay, 0.0179 HYPE, became 0.1153 ELON worth $1.21. All 15 got their coins back in full.
 
-That figure counts coins, so it leaves out what you pay to buy them. Each coin's own pool takes a trading fee, when you buy and again if you sell. For today's 50 busiest coins it runs from 1% to 5%. The page shows both fees before you mint.
-
-Splitting into HYPE sells both coins, so it pays those fees twice. We ran that on 40 random pairs too. The middle one paid back 96.0% of the HYPE spent and the worst paid 91.9%. Coins outside the busiest 50 can pay back less.
+Coins that pay in KNTQ work too. The same run with BLOB, ETHEL, e/acc, SENDU and KAI turned 4.59 KNTQ into MEGACAP, for a little over 4 cents of gas.
 
 Run it yourself. It spends nothing and needs no key.
 
 ```sh
 npm install
-npm run prove -- BLOB CHAMELEON 0.05
-npm run prove -- --sweep 40
+npm run prove -- CHAMELEON ELON
+npm run prove -- BLOB MEGACAP
 ```
 
-## How it uses composites
+## Why composites
 
-A twain is a [Montra composite](https://composites.montramarkets.xyz) holding two coins. Twain has no contracts of its own.
+Most coins pay an hourly trickle. Split a few cents across three stock tokens for each of a hundred holders and you need three hundred transfers, and the gas costs more than the pay.
 
-| You do this | This happens on Elysium |
+A composite share stands for the whole basket. Twain makes one purchase, the vault holds the shares, and each depositor owns an exact part of them. Collecting is one transfer. Whoever wants the tokens inside can open their share later with Montra's `redeem`, which charges no fee.
+
+## How a payout works
+
+1. You `deposit` a coin and name a composite. Twain keeps a running total of what the coin has paid per token, so someone who joins later has no claim on earlier pay.
+2. Pay builds up. Coins that pay in the same token and point at the same composite can share one payout.
+3. Anyone calls `pay`. They get the waiting HYPE, KNTQ or MONTRA and have to deliver at least the vault's asking price in composite shares, or the call fails.
+4. Depositors `collect` their shares.
+
+The asking price starts 5% above the last payout and halves over each day until somebody can meet it. That way the vault needs no price feed and nobody has to be trusted to run it. In both runs above it took a little over three hours to reach the market.
+
+If you'd rather not wait, `take` converts your own pay at a price you sign, or hands it over as it is.
+
+| Contract | What it does |
 | --- | --- |
-| Strike a new pair | One transaction through Multicall3: Uniswap's Universal Router buys the exact amount of both coins, the factory's `create` seals them in a new composite, and the coin goes to your wallet. If any step fails, they all undo. |
-| Strike a pair that already exists | Montra's zap, `zapIn`, buys and mints more of the same coin at its current mix. You can still ask for a separate new one. |
-| Strike one for a friend | The same transaction, with the coin sent to their wallet. |
-| Split into both coins | `redeem` burns the coin and pays you both halves. |
-| Split into HYPE | You let Montra's zap take the coin, then `zapOut` redeems it, sells both halves and pays you HYPE. |
+| [`Twain.sol`](contracts/src/Twain.sol) | Holds coins, tracks what each depositor is owed, and checks payouts. It has no owner, fee, upgrade or pause. |
+| [`Payer.sol`](contracts/src/Payer.sol) | Fills a payout. It swaps to HYPE through Montra's launch router if needed, then calls Montra's `zapIn`. Anyone can write a different one. |
 
-Holder rewards need care in two places:
+ELON, MEGACAP, COMPUTE and BEDROCK get shared payouts. With other composites you convert your own pay when you like.
 
-- **When you strike.** Many Montra coins pay their holders. A composite made without the right `claimMask` loses those rewards for good, and `create` fails unless it also holds the token they're paid in. Twain sets the mask for both sides and adds a speck of the reward token for you.
-- **When you split.** `redeem` doesn't collect rewards still waiting outside the coin, so someone who splits too early leaves them to the other holders. Twain looks first, and when they'd add more than about 0.1% to what you get back, it calls `harvest` before the split.
+## What has been checked
 
-Because the mint goes through Multicall3, Montra lists Multicall3 as the coin's creator. The coin itself goes to your wallet.
+```sh
+cd contracts && forge test
+```
 
-Two-coin composites made elsewhere show up in Twain too. You can strike more of any that Montra can route from HYPE.
+Eleven tests run on a copy of live Elysium. They cover payouts across several coins, KNTQ coins, selling from the vault, refusing low prices, reentry, and tokens that Montra didn't launch. Four more use made-up coins, including one that checks thousands of random deposits, withdrawals and payouts against a plain ledger. That test found two rounding mistakes in an earlier draft, both fixed.
+
+Nobody outside this project has audited the contracts.
+
+## What to expect
+
+- Pay depends on trading. In the past day $1,000 of CHAMELEON earned its holders about 47 cents. Many coins earn less, and a quiet coin earns nothing.
+- Stock tokens follow a share's price. They aren't shares.
+- While your coin is in Twain, the vault is its holder on chain. Montra's own `pushRewards` skips contracts, so the vault claims the pay itself.
+- The asking price only starts falling once somebody touches the vault with enough waiting. The page has a button for it.
+- Twain is an independent app, not made by Montra.
 
 ## Run it
 
@@ -82,18 +90,11 @@ Vite, TypeScript, three.js and viem. It's a static site with no server, no keys 
 
 | File | What's in it |
 | --- | --- |
-| `src/chain.ts` | Recipes, quotes and the transactions |
-| `src/rehearse.ts` | The simulated trip, used by the page and the command line |
+| `src/vault.ts` | Calls to the contracts, and sizing a purchase |
+| `src/rehearse.ts` | The run with no wallet, used by the page and the command line |
+| `src/sheets.ts` | The dialogs that sign transactions |
 | `src/coin3d.ts` | The coin: two solid halves that only fit each other |
 | `src/seam.ts` | The cut |
-| `src/name.ts` | How BLOB and LEASH become Bleash |
-| `scripts/prove.ts` | The 99.9% check from the command line |
-
-## What to expect
-
-- Coins can fall to nothing, and two halves can fall together.
-- Twain is an independent app, not made by Montra. The contracts belong to Montra and Uniswap, and Twain only writes the transaction you sign.
-- A new coin's pool can charge early buyers up to 99% for its first half hour. Twain won't strike a coin until that's over.
-- Coins you strike for fun stay in your browser. Clear its storage and they're gone.
+| `scripts/freeze.ts` | Works out the contract addresses and opening prices |
 
 MIT licence. The music in the demo isn't covered by it.

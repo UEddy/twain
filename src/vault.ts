@@ -127,6 +127,12 @@ export async function looks(list: (Place & { who: Address })[]): Promise<Seat[]>
     return { coin: list[i]!.coin, basket: list[i]!.basket, amount, unpaid, shares, pot };
   });
 }
+/** The least of each token worth sharing out at once. Zero means the vault only pays it person by person. */
+export const leastOf = (tokens: Address[]) => pretend.multicall({ contracts: tokens.map((t) => ({ address: TWAIN, abi: twainAbi, functionName: 'least', args: [t] }) as const) }).then((r) => r.map((x) => (x.status === 'success' ? (x.result as bigint) : 0n)));
+/** The price clock for one payout token and basket. `since` is 0 until somebody touches the vault with enough waiting. */
+export const clock = (token: Address, basket: Address) => pretend.readContract({ address: TWAIN, abi: twainAbi, functionName: 'prices', args: [token, basket] }).then(([last, , since]) => ({ last, since: Number(since) }));
+/** Looking at a pot in a real transaction counts what's waiting, which starts the clock. */
+export const startClock = (who: Address, coins: Address[], basket: Address): Tx => ({ to: ADDR.multicall3, value: 0n, data: encodeFunctionData({ abi: multicallAbi, functionName: 'aggregate3Value', args: [coins.map((c) => { const t = look(who, c, basket); return { target: t.to, allowFailure: false, value: 0n, callData: t.data }; })] }) });
 const SPAN = 900_000n;
 const FROM = 30_700_000n; // just before this contract could have existed
 type Deposit = Place & { who: Address };

@@ -12,7 +12,7 @@ import { cheat, crew, rehearse } from './rehearse.ts';
 import { pairKey, seam } from './seam.ts';
 import * as sheets from './sheets.ts';
 import { muted, play, toggleMute } from './sound.ts';
-import { SHARED, deposits, earning, looks, type Seat } from './vault.ts';
+import { SHARED, deposits, earning, leastOf, looks, type Seat } from './vault.ts';
 import * as wallet from './wallet.ts';
 
 // ---------------------------------------------------------------- state
@@ -238,6 +238,8 @@ async function runCheat() {
 }
 $('run-pay').onclick = () => void runPay();
 $('run-cheat').onclick = () => void runCheat();
+$('watch').onclick = () => { $<HTMLDialogElement>('film').showModal(); void $<HTMLVideoElement>('film-video').play().catch(() => {}); };
+$('film').addEventListener('close', () => $<HTMLVideoElement>('film-video').pause());
 
 // ---------------------------------------------------------------- what the coin has paid
 async function chart() {
@@ -434,7 +436,7 @@ async function tray() {
     const [c, b] = [await coinAt(s.coin), baskets.find((x) => same(x.address, s.basket))];
     if (!c || !b) return null;
     const pay = s.shares ? `${units(s.shares)} ${b.symbol} to collect` : s.unpaid ? `${units(s.unpaid, c.quote.decimals)} ${c.quote.symbol} building up` : 'Nothing earned yet';
-    return card(c, b, c.symbol, `${units(s.amount)} in, paid in ${b.symbol}. ${pay}.`, own ? [button('Open', () => void sheets.manage(s, c, b), 'outline small')] : []);
+    return card(c, b, c.symbol, `${units(s.amount)} in, paid in ${b.symbol}. ${pay}.`, own ? [button('Manage', () => void sheets.manage(s, c, b), 'outline small')] : []);
   }))).filter((x): x is HTMLLIElement => !!x);
   const value = (c: Coin & { balance?: string }) => (c.balance ? num(BigInt(c.balance)) * (c.priceUsd ?? 0) : 0);
   const able = (held ?? []).filter((c) => value(c) >= 0.5).sort((x, y) => value(y) * (daily(y) ?? 0) - value(x) * (daily(x) ?? 0));
@@ -472,8 +474,12 @@ async function pots() {
     g.people = new Set(all.filter((d) => same(d.basket, b.address) && g.coins.some((x) => same(x, d.coin))).map((d) => d.who.toLowerCase())).size;
     groups.set(k, g);
   }
-  $('pots').replaceChildren(...[...groups.values()].map((p) => el('li', {}, el('b', {}, `${units(p.waiting, p.decimals)} ${p.symbol}`), el('span', {}, `to become ${p.basket.symbol} for ${p.people} ${p.people === 1 ? 'depositor' : 'depositors'}`), button('Pay everyone', () => void sheets.payEveryone(p), 'outline small'))));
-  $('pots-title').hidden = $('pots-text').hidden = !groups.size;
+  const rowsOf = [...groups.values()];
+  const least = await leastOf(rowsOf.map((p) => p.pays)).catch(() => []);
+  const list = rowsOf.map((p, i) => ({ ...p, least: least[i] ?? 0n })).filter((p) => p.least);
+  $('pots').replaceChildren(...list.map((p) => el('li', {}, el('b', {}, `${units(p.waiting, p.decimals)} ${p.symbol}`), el('span', {}, `to become ${p.basket.symbol} for ${p.people} ${p.people === 1 ? 'depositor' : 'depositors'}`),
+    p.waiting >= p.least ? button('Pay everyone', () => void sheets.payEveryone(p), 'outline small') : el('span', { class: 'soon' }, `Ready at ${units(p.least, p.decimals)} ${p.symbol}`))));
+  $('pots-title').hidden = $('pots-text').hidden = !list.length;
 }
 
 // ---------------------------------------------------------------- wallet and sound
@@ -526,22 +532,27 @@ async function start() {
     $('sub').textContent = 'Montra’s list of coins isn’t answering. Reload in a moment to try again.';
     return;
   }
-  await Promise.all([font, earning(coins).then((r) => (rates = r), () => {})]);
+  // Earnings come from the chain. If it's slow to answer, show the coin first and fill them in after.
+  let late = false;
+  const rated = earning(coins).then((r) => { for (const [k, v] of r) rates.set(k, v); if (late && coin) { halves(); if (press.dataset['stage'] !== 'moving') paint(press.dataset['stage'] as 'apart' | 'whole'); void chart(); } }, () => {});
+  await Promise.all([font, Promise.race([rated, new Promise((r) => setTimeout(r, 4000))])]);
+  late = !rates.size;
   const [qc, qb] = [ask.get('coin'), ask.get('in')];
   const asked = good(qc) ? await coinAt(qc) : null;
   // Open on a coin plenty of people hold, so the first one is familiar.
-  const popular = [...coins].filter((c) => c.imageUrl && daily(c)).sort((x, y) => y.holders - x.holders);
+  const popular = [...coins].filter((c) => c.imageUrl && (late || daily(c))).sort((x, y) => y.holders - x.holders);
   const first = asked?.recipientKind === 'holders' ? asked : (popular[0] ?? coins[0]!);
-  if (!rate(first)) for (const [k, v] of await earning([first]).catch(() => new Map())) rates.set(k, v);
+  if (!rate(first) && !late) for (const [k, v] of await earning([first]).catch(() => new Map())) rates.set(k, v);
   await load(first, (good(qb) && baskets.find((b) => same(b.address, qb))) || shared[0]!, ask.has('joined'));
   press.classList.add('ready');
   if (toJudges) $('judges').scrollIntoView({ behavior: 'instant' });
   if (ask.has('deploy')) void sheets.deploySheet();
+  await wallet.resume();
+  await rated;
   field = coins.filter((c) => daily(c)).sort((x, y) => daily(y)! - daily(x)!);
   $('paying-title').textContent = `${field.length} coins that pay`;
   drawMap();
   void tray();
-  await wallet.resume();
   // Colour the diamonds a few coins at a time so the logos don't all load at once.
   for (let i = 0; i < field.length; i += 6) {
     await Promise.all(field.slice(i, i + 6).map(async (c) => grounds.set(c.address, groundFor(await art(c), 0))));

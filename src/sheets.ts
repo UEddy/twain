@@ -4,9 +4,9 @@ import { asset, type Coin } from './api.ts';
 import { flatCoin } from './art.ts';
 import { asCoin, brief, inside, type Basket } from './basket.ts';
 import { ADDR, NATIVE, allowSale, client, compositeAbi, pretend, saleQuote, saleTx, same, soon, splitTx, type Tx } from './chain.ts';
-import { $, button, el, hype, link, num, rows, units, usd, type Kid } from './dom.ts';
+import { $, button, el, hype, link, num, rows, span, units, usd, type Kid } from './dom.ts';
 import { play } from './sound.ts';
-import { PAYER, TWAIN, approve, buy, canBuy, collect, deployTx, deposit, isLive, looks, pay, recipeOf, sell, take, twainAbi, withdraw, type Seat } from './vault.ts';
+import { PAYER, TWAIN, approve, buy, canBuy, clock, collect, deployTx, deposit, isLive, looks, pay, recipeOf, sell, startClock, take, twainAbi, waitFor, withdraw, type Seat } from './vault.ts';
 import * as wallet from './wallet.ts';
 
 export const box = $<HTMLDialogElement>('sheet');
@@ -201,13 +201,34 @@ export async function payEveryone(pot: Pot) {
     const now = (await looks(pot.coins.map((coin) => ({ who: wallet.account!, coin, basket: pot.basket.address })))).reduce((s, x) => s + x.pot, 0n);
     return { now, buy: await buy(pot.pays, pot.basket.address, now, wallet.account!) };
   };
+  let first: Awaited<ReturnType<typeof order>>;
   try {
-    const first = await order();
+    first = await order();
     terms.replaceChildren(rows([['Waiting', `${units(first.now, pot.decimals)} ${pot.symbol}`], ['Becomes', `${units(first.buy.shares)} ${pot.basket.symbol}`]]));
+  } catch (e) { note.textContent = wallet.explain(e); go.textContent = 'Not yet'; return; }
+  try {
     await client.call({ account: wallet.account!, ...pay(pot.coins, pot.basket.address, first.buy) });
     go.disabled = false;
     go.textContent = 'Pay everyone';
-  } catch (e) { note.textContent = wallet.explain(e); go.textContent = 'Not yet'; return; }
+  } catch (e) {
+    note.textContent = wallet.explain(e);
+    go.textContent = 'Not yet';
+    if (!wallet.isBelowAsk(e)) return;
+    // The market can't meet the asking price yet. Say when it should, and start the countdown if nobody has.
+    const [{ last, since }, head] = await Promise.all([clock(pot.pays, pot.basket.address), pretend.getBlock()]);
+    const now = Number(head.timestamp);
+    const wait = waitFor(last, (first.buy.rate * 998n) / 1000n);
+    const text = (from: number) => `The asking price is still above the market. It falls through the day and should be low enough in about ${span(Math.max(60, from + wait - now) * 1000)}.`;
+    if (since) { note.textContent = text(since); return; }
+    note.textContent = 'The asking price is above the market, and it only starts falling once somebody starts the countdown. It costs gas only.';
+    go.textContent = 'Start the countdown';
+    go.disabled = false;
+    go.onclick = async () => {
+      const h = await sign(go, note, [{ ask: 'Confirm in your wallet', busy: 'Starting it', tx: () => startClock(wallet.account!, pot.coins, pot.basket.address) }]);
+      if (h) { open('The countdown is on', el('p', {}, text(now)), el('p', {}, 'Come back then and press Pay everyone. Anyone else can do it too.'), seen(h)); changed(); }
+    };
+    return;
+  }
   go.onclick = async () => {
     const h = await sign(go, note, [{ ask: 'Confirm the payout', busy: 'Paying everyone', tx: async () => pay(pot.coins, pot.basket.address, (await order()).buy) }]);
     if (h) { play('strike'); open('Everyone is paid', el('p', {}, `Their ${pot.basket.symbol} is ready to collect.`), seen(h)); changed(); }

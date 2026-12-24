@@ -34,6 +34,14 @@ test('the cut enters and leaves the rim once', () => {
     assert.ok(line[0]!.y < 0 && line.at(-1)!.y > 0);
   }
 });
+test('the page can run the cut as far as it needs without changing the coin', () => {
+  for (let i = 0; i < 100; i++) {
+    const [coin, page] = [seam(`pair${i}`, 1.3), seam(`pair${i}`, 30)];
+    assert.equal(page.at(-1)!.y, 30);
+    const inside = (l: typeof coin) => l.filter((p) => Math.abs(p.y) < 1.29);
+    assert.deepEqual(inside(coin), inside(page));
+  }
+});
 test('paths name pools from the right end', () => {
   const [q, t] = [at(2), at(1)];
   const hop = (a: string, b: string) => ({ kind: 'launch', currency0: a, currency1: b, fee: 1, tickSpacing: 1, hooks: NATIVE }) as never;

@@ -16,13 +16,15 @@ export const pairKey = (a: string, b: string) => [a.toLowerCase(), b.toLowerCase
 
 /** Teeth from y = -reach to +reach, in units where the coin's radius is 1. */
 export function seam(key: string, reach = 1): Point[] {
-  const next = rng(key);
   const points: Point[] = [{ x: 0, y: 0 }];
   // Grow outward from the middle so the part inside the coin is the same however far the cut runs.
+  // Each way has its own dice, so a longer cut never changes the teeth already drawn.
+  const first = rng(key)() > 0.5 ? 1 : -1;
   for (const way of [1, -1] as const) {
+    const next = rng(`${key}${way}`);
     let y = 0;
-    let side = way * (next() > 0.5 ? 1 : -1);
-    while (Math.abs(y) < 6) {
+    let side = way * first;
+    while (Math.abs(y) < reach) {
       y += way * (0.12 + next() * 0.17);
       const x = side * (0.045 + next() * 0.125);
       if (way > 0) points.push({ x, y }); else points.unshift({ x, y });

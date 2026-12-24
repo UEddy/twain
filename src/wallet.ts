@@ -74,6 +74,8 @@ function reason(e: unknown): string {
   try { return data ? decodeErrorResult({ abi: [...twainAbi, ...zapAbi], data }).errorName : ''; } catch { return ''; }
 }
 
+export const isBelowAsk = (e: unknown) => reason(e) === 'BelowAsk';
+
 /** What went wrong, in words, and what to do about it. */
 export function explain(e: unknown): string {
   const err = e as { shortMessage?: string; message?: string; code?: number; walk?: (f: (x: unknown) => boolean) => unknown };
@@ -83,7 +85,7 @@ export function explain(e: unknown): string {
   if (/429|rate limit/i.test(all)) return "Elysium's RPC is busy. Wait a few seconds and try again.";
   if (/timed out|timeout/i.test(all)) return 'No receipt yet. Check the transaction in your wallet before you try again.';
   if (/Expired/.test(all)) return 'That price ran out. Try again for a fresh one.';
-  if (/BelowAsk/.test(all)) return 'The vault is asking a little more than the market gives right now. The asking price falls by the minute, so try again later.';
+  if (/BelowAsk/.test(all)) return 'The vault is asking a little more than the market gives right now. The asking price keeps falling, so try again later.';
   if (/TooSoon/.test(all)) return 'There isn’t enough waiting in this pot to share out yet.';
   if (/NotAMontraCoin/.test(all)) return 'Twain only takes coins launched on Montra that pay their holders.';
   if (/^Nothing/.test(all)) return 'Nothing has built up yet. Payouts arrive over about an hour after the coin is traded.';
