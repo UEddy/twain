@@ -8,6 +8,12 @@ Pick any two Montra coins and strike them into one real coin, half of each. Spli
 
 Built for the Montra Composites Competition, December 2026.
 
+## For judges
+
+Open [playtwain.vercel.app/#judges](https://playtwain.vercel.app/#judges) and press **Simulate**. The page buys both coins, mints the composite and splits it again on live Elysium state, using a pretend balance. You don't need a wallet or any HYPE, and nothing is signed or spent. It's the transaction a wallet would sign, and the receipt shows what came back.
+
+**Test 10 random pairs** checks the 99.9% below on ten pairs picked in front of you.
+
 ## Try it
 
 You don’t need a wallet to play. Open [playtwain.vercel.app](https://playtwain.vercel.app), press **Strike**, and drag the coin to turn it over. The back shows the other half of each logo. **New pair** picks two more coins. The map lower down holds all 1,225 pairs you can make from Montra's 50 busiest coins, and a diamond lights up when you strike its pair.
@@ -61,10 +67,11 @@ Vite, TypeScript, three.js and viem. It's a static site with no server, no keys 
 | File | What's in it |
 | --- | --- |
 | `src/chain.ts` | Recipes, quotes and the three transactions |
+| `src/rehearse.ts` | The simulated trip, used by the page and the command line |
 | `src/coin3d.ts` | The coin: two solid halves that only fit each other |
 | `src/seam.ts` | The cut |
 | `src/name.ts` | How BLOB and LEASH become Bleash |
-| `scripts/prove.ts` | The 99.9% check |
+| `scripts/prove.ts` | The 99.9% check from the command line |
 
 ## What to expect
 

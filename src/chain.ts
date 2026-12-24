@@ -26,7 +26,7 @@ export const elysium = defineChain({
 export const client: PublicClient = createPublicClient({ chain: elysium, transport: http() });
 /** Elysium's own public RPC: what wallets are given, and where calls with a pretend balance run (Montra's doesn't serve them). */
 export const PUBLIC_RPC = 'https://rpc.elysium.kinetiq.xyz';
-const pretend: PublicClient = createPublicClient({ chain: elysium, transport: http(PUBLIC_RPC) });
+export const pretend: PublicClient = createPublicClient({ chain: elysium, transport: http(PUBLIC_RPC) });
 
 export const MIN_UNITS = 1_000_000n;
 /** A new composite locks 0.001 of its first share for good, so the striker receives 0.999 of a coin. */

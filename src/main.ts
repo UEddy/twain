@@ -7,6 +7,7 @@ import { art, flatCoin, groundFor, shareCard, type Art } from './art.ts';
 import { ADDR, client, compositeAbi, factoryAbi, plan, recipe, restrikeTx, same, splitTx, strikeTx, type Leg } from './chain.ts';
 import { CoinStage } from './coin3d.ts';
 import { twainName, twainSymbol } from './name.ts';
+import { rehearse, share as shareBack, type Rehearsal } from './rehearse.ts';
 import { pairKey, seam } from './seam.ts';
 import { muted, play, toggleMute } from './sound.ts';
 import * as wallet from './wallet.ts';
@@ -92,6 +93,7 @@ async function load(a: Coin, b: Coin, struck = false) {
   struck ? coin.whole() : coin.reset();
   paint(struck ? 'whole' : 'apart');
   void chart();
+  blankReceipt();
 }
 function half(id: string, c: Coin, slot: 0 | 1) {
   const move = c.change24hPct;
@@ -196,6 +198,74 @@ async function share() {
   window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(location.href)}`, '_blank', 'noopener');
   say('Saved the picture. Attach it to your post.');
 }
+
+// ---------------------------------------------------------------- the trip with no wallet, for judges
+let running = 0;
+const runs = () => [$<HTMLButtonElement>('run-one'), $<HTMLButtonElement>('run-ten')];
+const busyRuns = (on: boolean) => runs().forEach((b) => (b.disabled = on));
+const rows = (list: [string, string][]) => el('dl', {}, ...list.map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', {}, v))));
+async function heading(a: Coin, b: Coin, note: string) {
+  return el('div', { class: 'head' }, await flatCoin(a, b, 76), el('div', {}, el('b', {}, nameOf(a, b)), el('span', {}, note)));
+}
+function blankReceipt() {
+  const run = ++running;
+  const [a, b] = pair!;
+  busyRuns(false);
+  $('run-one').textContent = `Simulate ${nameOf(a, b)}`;
+  void heading(a, b, `Half ${a.symbol}, half ${b.symbol}`).then((head) => {
+    if (run === running) $('receipt').replaceChildren(head, rows([['Spend', '0.05 HYPE, pretend'], ['Strike', 'Not run yet'], ['Split', 'Not run yet'], ['Comes back', 'Run it and see']]));
+  });
+}
+async function runOne() {
+  const run = ++running;
+  const [a, b] = pair!;
+  busyRuns(true);
+  const head = await heading(a, b, 'Running on live Elysium');
+  $('receipt').replaceChildren(head, rows([['Spend', '0.05 HYPE, pretend'], ['Strike', 'Running'], ['Split', 'Waiting'], ['Comes back', 'Waiting']]));
+  try {
+    const r = await rehearse(a, b, '0.05');
+    if (run !== running) return;
+    $('receipt').replaceChildren(await heading(a, b, `Simulated at Elysium block ${r.block.toLocaleString('en-US')}`), receiptRows(r), el('p', {}, 'A wallet would sign this same transaction. This one was only simulated, so no coin was minted.'));
+    say(`Simulated ${nameOf(a, b)}. ${r.sides.map((s) => `${shareBack(s).toFixed(1)}% of ${s.symbol} came back`).join(' and ')}.`);
+  } catch (e) {
+    if (run === running) $('receipt').replaceChildren(await heading(a, b, 'This one didn’t run'), el('p', {}, wallet.explain(e)));
+  }
+  if (run === running) busyRuns(false);
+}
+const receiptRows = (r: Rehearsal) => rows([
+  ['Spend', `${hype(r.cost)}, pretend`],
+  ['Bought', r.sides.map((s) => `${units(s.put, s.decimals)} ${s.symbol}`).join(' and ')],
+  ['Struck', `One transaction, ${r.gas.toLocaleString('en-US')} gas`],
+  ['Coin received', `${Number(formatEther(r.coin))} at ${r.composite.slice(0, 6)}…${r.composite.slice(-4)}`],
+  ...r.sides.map((s): [string, string] => [`${s.symbol} returned`, `${units(s.back, s.decimals)} (${shareBack(s).toFixed(1)}%)`]),
+]);
+async function runTen() {
+  const run = ++running;
+  busyRuns(true);
+  const all = top.flatMap((a, i) => top.slice(i + 1).map((b) => [a, b] as [Coin, Coin])).sort(() => Math.random() - 0.5).slice(0, 10);
+  const got = new Map<number, string>();
+  let worked = 0, low = 100;
+  const paintTen = () => run === running && $('receipt').replaceChildren(
+    el('div', { class: 'head' }, el('div', {}, el('b', {}, got.size < 10 ? `${got.size} of 10 done` : `${worked} of 10 struck and split`), el('span', {}, got.size < 10 ? 'Running on live Elysium' : worked ? `${low.toFixed(1)}% of each side came back` : 'None ran. Try again in a minute.'))),
+    rows(all.map(([a, b], i) => [`${a.symbol} and ${b.symbol}`, got.get(i) ?? 'Waiting'])));
+  paintTen();
+  const queue = all.map((_, i) => i);
+  await Promise.all([0, 1, 2].map(async () => {
+    for (let i = queue.shift(); i !== undefined && run === running; i = queue.shift()) {
+      try {
+        const r = await rehearse(...all[i]!, '0.05');
+        const least = Math.min(...r.sides.map(shareBack));
+        worked++;
+        low = Math.min(low, least);
+        got.set(i, `${least.toFixed(1)}% back`);
+      } catch { got.set(i, 'Didn’t run'); }
+      paintTen();
+    }
+  }));
+  if (run === running) { busyRuns(false); say(`${worked} of 10 random pairs struck and split.`); }
+}
+$('run-one').onclick = () => void runOne();
+$('run-ten').onclick = () => void runTen();
 
 // ---------------------------------------------------------------- how the pair has moved
 async function chart() {
@@ -614,6 +684,7 @@ function chooseWallet(): Promise<boolean> {
         return el('li', {}, el('button', { type: 'button', onclick: async () => { try { await wallet.connect(o); box.close(); } catch (e) { note.textContent = wallet.explain(e); } } }, icon, el('b', {}, o.info.name)));
       })), note,
     ] : [el('p', {}, 'No wallet found in this browser. Install one such as MetaMask or Rabby, or open this page inside your wallet’s own browser. Striking for fun needs no wallet.')]));
+    $('wallets-body').append(el('p', { class: 'note' }, 'No wallet to hand? ', button('Simulate the mint instead', () => { box.close(); $('judges').scrollIntoView(); void runOne(); }, 'link')));
     box.addEventListener('close', () => ok(!!wallet.account), { once: true });
     box.showModal();
   });
@@ -625,14 +696,16 @@ function paintWallet() {
 }
 $('wallet').onclick = () => (wallet.account ? wallet.disconnect() : void chooseWallet());
 wallet.onChange(() => { paintWallet(); void refreshMine(); });
-const paintMute = () => { $('mute').textContent = muted ? 'Sound off' : 'Sound on'; $('mute').setAttribute('aria-pressed', String(muted)); };
-$('mute').onclick = () => { toggleMute(); paintMute(); };
+const mutes = document.querySelectorAll<HTMLButtonElement>('.mute');
+const paintMute = () => mutes.forEach((m) => { m.textContent = muted ? 'Sound off' : 'Sound on'; m.setAttribute('aria-pressed', String(muted)); });
+mutes.forEach((m) => (m.onclick = () => { toggleMute(); paintMute(); }));
 paintMute();
 wallet.listen();
 
 // ---------------------------------------------------------------- start
 async function start() {
   void document.fonts.load('700 40px "Grenze Gotisch Variable"');
+  const toJudges = location.hash === '#judges';
   const ask = new URLSearchParams(location.search);
   const [qa, qb] = [ask.get('a'), ask.get('b')];
   const good = (x: string | null): x is Address => /^0x[0-9a-f]{40}$/i.test(x ?? '');
@@ -653,6 +726,7 @@ async function start() {
     await load(known[i]!, known[(i + 1 + Math.floor(Math.random() * (known.length - 1))) % known.length]!);
   }
   press.classList.add('ready');
+  if (toJudges) $('judges').scrollIntoView({ behavior: 'instant' });
   await refreshReal().catch(() => {});
   if (coin.stage === 'whole') paint('whole');
   void shelf();

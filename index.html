@@ -18,9 +18,10 @@
     <header class="top">
       <a class="mark" href="/">Twain</a>
       <nav>
+        <a class="keep" href="#judges">For judges</a>
         <a href="#pairs">Pairs</a>
         <a href="#coins">Your coins</a>
-        <button id="mute" type="button" class="plain" aria-pressed="false">Sound on</button>
+        <button type="button" class="plain mute" aria-pressed="false">Sound on</button>
         <button id="wallet" type="button" class="outline">Connect wallet</button>
       </nav>
     </header>
@@ -37,6 +38,19 @@
         <button class="half right" id="half-b" type="button"></button>
         <div class="acts" id="acts"></div>
         <p class="live" role="status" id="status"></p>
+      </section>
+
+      <section class="judges" id="judges">
+        <div>
+          <h2>For judges</h2>
+          <p>Try the real thing without a wallet. The page buys both coins, mints the composite and splits it again, simulated on live Elysium with a pretend balance. Nothing is signed or spent.</p>
+          <div class="run">
+            <button id="run-one" type="button" class="solid" disabled>Simulate this pair</button>
+            <button id="run-ten" type="button" class="outline" disabled>Test 10 random pairs</button>
+          </div>
+          <p class="links"><a href="https://github.com/UEddy/twain" target="_blank" rel="noopener">Read the code</a><a href="https://github.com/UEddy/twain/blob/main/src/chain.ts" target="_blank" rel="noopener">See the transactions it builds</a></p>
+        </div>
+        <div class="receipt" id="receipt" role="status"></div>
       </section>
 
       <section class="moves" id="moves" hidden>
@@ -78,7 +92,7 @@
 
     <footer>
       <p>Twain has no contracts, no fee and no token of its own. Coins can fall to nothing, and two halves can fall together.</p>
-      <p><a href="https://montramarkets.xyz">Montra</a> <a href="https://composites.montramarkets.xyz">Composites</a> <a id="source" href="https://github.com/UEddy/twain">Source</a></p>
+      <p><a href="https://montramarkets.xyz">Montra</a> <a href="https://composites.montramarkets.xyz">Composites</a> <a id="source" href="https://github.com/UEddy/twain">Source</a> <button type="button" class="plain mute" aria-pressed="false">Sound on</button></p>
     </footer>
 
     <dialog id="picker" aria-labelledby="picker-title">
