@@ -1,5 +1,5 @@
-// Everything Twain does on Elysium. No contract of ours: each call goes to Montra's composite contracts,
-// Uniswap's routers, or Multicall3. Runs in the browser and, unchanged, in Node for the proof script.
+// Talking to Elysium, and to Montra's composite and zap contracts. Twain's own contracts are in vault.ts. Runs in the
+// browser and, unchanged, in Node for the proof script.
 import {
   createPublicClient, decodeFunctionResult, defineChain, encodeFunctionData, erc20Abi, http,
   parseAbi, type Address, type Hex, type PublicClient,
@@ -94,8 +94,8 @@ export type Override = { address: Address; balance: bigint }[];
 export const soon = async (pub: PublicClient) => (await pub.getBlock()).timestamp + 600n;
 
 /**
- * Split a coin back into what it holds. Montra's redeem has no fee and no pause, but it doesn't collect holder rewards
- * still waiting outside the coin. When there are some, `first` collects them so the split pays them out too.
+ * Open basket shares into the tokens inside. Montra's redeem has no fee and no pause, but it doesn't collect holder rewards
+ * still waiting outside the basket. When there are some, `first` collects them so opening it pays them out too.
  */
 export async function splitTx(user: Address, composite: Address, shares: bigint, pub = client): Promise<{ first: Tx | null; split: Tx; out: readonly bigint[] }> {
   const preview = encodeFunctionData({ abi: compositeAbi, functionName: 'previewRedeem', args: [shares] });
@@ -118,14 +118,14 @@ export async function splitTx(user: Address, composite: Address, shares: bigint,
   return { first, split, out };
 }
 
-/** The zap reads a route from HYPE to the coin in both directions, and walks it backwards itself to sell. The wrapped token has none. */
+/** The zap reads a route from HYPE to each token in both directions, and walks it backwards itself to sell. The wrapped token has none. */
 export const poolKeys = (routes: Hop[][]) => routes.map((r) => r.map(({ currency0, currency1, fee, tickSpacing, hooks }) => ({ currency0, currency1, fee, tickSpacing, hooks })));
 type Sale = { user: Address; composite: Address; shares: bigint; routes: Hop[][]; held: readonly bigint[]; minOut?: bigint[]; deadline: bigint };
 export const saleCall = ({ user, composite, shares, routes, held, minOut, deadline }: Sale): Tx => ({
   to: ADDR.zap, value: 0n,
   data: encodeFunctionData({ abi: zapAbi, functionName: 'zapOut', args: [{ composite, shares, skipMask: 0n, minAssets: held.map((x) => (x * 999n) / 1000n), routes: poolKeys(routes), minOut: minOut ?? routes.map(() => 0n), to: user, deadline }] }),
 });
-/** Let Montra's zap take exactly this much of the coin, and no more. */
+/** Let Montra's zap take exactly this much of the basket, and no more. */
 export const allowSale = (composite: Address, shares: bigint): Tx => ({ to: composite, value: 0n, data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [ADDR.zap, shares] }) });
 export const readSale = (data: Hex) => decodeFunctionResult({ abi: zapAbi, functionName: 'zapOut', data })[1];
 export type Ran = { calls: { status: string; data: Hex; gasUsed: bigint }[]; number: bigint };
@@ -139,12 +139,12 @@ async function rehearseCalls(user: Address, txs: Tx[]): Promise<Ran> {
   return block!;
 }
 
-/** What splitting straight into HYPE would pay now, side by side, before anything is approved. */
+/** What selling a basket for HYPE would pay now, token by token, before anything is approved. */
 export async function saleQuote(user: Address, composite: Address, shares: bigint, routes: Hop[][], first: Tx | null, held: readonly bigint[]) {
   const steps = [...(first ? [first] : []), allowSale(composite, shares), saleCall({ user, composite, shares, routes, held: held.map(() => 0n), deadline: await soon(pretend) })];
   return readSale((await rehearseCalls(user, steps)).calls[steps.length - 1]!.data);
 }
-/** Split a coin straight into HYPE, through Montra's zap. Needs `allowSale` first. Each side is held to 3% of the price it saw. */
+/** Sell a basket for HYPE through Montra's zap. Needs `allowSale` first. Each token is held to 3% of the price it saw. */
 export async function saleTx(user: Address, composite: Address, shares: bigint, routes: Hop[][], pub = client): Promise<Tx & { out: readonly bigint[] }> {
   const deadline = await soon(pub);
   const held = await pub.readContract({ address: composite, abi: compositeAbi, functionName: 'previewRedeem', args: [shares] });

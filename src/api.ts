@@ -64,8 +64,6 @@ export async function baskets(): Promise<Composite[]> {
   }
   return all;
 }
-/** The composites Montra says a wallet holds. */
-export const heldBy = (wallet: Address) => get<{ held: { composite: Composite }[] }>(`/wallets/${wallet}/composites`, 10_000).then((r) => r.held.map((h) => h.composite));
 export const quotes = () => get<{ assets: Asset[] }>('/composites/assets?limit=100', 60_000).then((r) => r.assets);
 export const asset = async (address: Address, symbol: string): Promise<Asset | undefined> => {
   const near = await get<{ assets: Asset[] }>(`/composites/assets?search=${encodeURIComponent(address)}`, 20_000).catch(() => ({ assets: [] as Asset[] }));

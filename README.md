@@ -92,7 +92,7 @@ Nobody outside this project has audited the contracts.
 
 ## What to expect
 
-- Pay depends on trading. In the past day $1,000 of CHAMELEON earned its holders about 47 cents. Many coins earn less, and a quiet coin earns nothing.
+- Pay depends on trading. On the day we checked, $1,000 of CHAMELEON earned its holders about 47 cents. Many coins earn less, and a quiet coin earns nothing.
 - Stock tokens follow a share's price. They aren't shares.
 - While your coin is in Twain, the vault is its holder on chain. Montra's own `pushRewards` skips contracts, so the vault claims the pay itself.
 - The asking price only starts falling once somebody touches the vault with enough waiting. The page has a button for it.

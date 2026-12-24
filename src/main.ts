@@ -89,7 +89,7 @@ function halves() {
     $(id).onclick = go;
   };
   put('half-a', coin!.symbol, day ? `Paid ${usd(day)} per $1,000 in a day` : `Pays its holders in ${coin!.quote.symbol}`, 'Change coin', pickCoin);
-  put('half-b', basket!.symbol, inside(basket!), 'More baskets', pickBasket);
+  put('half-b', basket!.symbol, inside(basket!), 'Change basket', pickBasket);
   for (const b of $('pick').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset['at'] === basket!.address));
 }
 /** The four baskets that pay everybody at once, on the first screen. The rest are in the picker. */

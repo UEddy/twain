@@ -1,5 +1,5 @@
 // Fix the two contracts' code and opening prices, and work out the addresses they will have. Run it after a contract
-// change and before the first deployment: the addresses depend on every byte here.
+// change and before deploying it: the addresses depend on every byte here, so running it again means a new deployment.
 //   cd contracts && forge build && cd .. && node scripts/freeze.ts
 import { readFileSync, writeFileSync } from 'node:fs';
 import { concat, encodeAbiParameters, getContractAddress, keccak256, parseAbiParameters, parseUnits, toHex, type Address, type Hex } from 'viem';
