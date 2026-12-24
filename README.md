@@ -10,7 +10,7 @@ Built for the Montra Composites Competition, December 2026.
 
 ## Try it
 
-You don't need a wallet to play. Open the page, press **Strike**, and drag the coin to turn it over. The back shows the other half of each logo. **New pair** picks two more coins. The map lower down holds all 1,225 pairs you can make from Montra's 50 busiest coins, and a diamond lights up when you strike its pair.
+You don’t need a wallet to play. Open [playtwain.vercel.app](https://playtwain.vercel.app), press **Strike**, and drag the coin to turn it over. The back shows the other half of each logo. **New pair** picks two more coins. The map lower down holds all 1,225 pairs you can make from Montra's 50 busiest coins, and a diamond lights up when you strike its pair.
 
 **Strike it for real** mints the coin on Elysium from your own wallet. 0.01 HYPE is enough.
 
