@@ -24,6 +24,8 @@ export async function get<T>(route: string, ttl = 30_000): Promise<T> {
 export type Coin = {
   address: Address; symbol: string; name: string; imageUrl: string | null; priceUsd: number | null;
   marketCapUsd: number | null; volume24hUsd: number | null; change24hPct: number | null; holders: number; launchedAt: number;
+  /** The coin's own pool fee, in millionths. */
+  totalFeePips?: number;
 };
 export type Basket = {
   address: Address; name: string; symbol: string; creator: Address; createdAt: number; holders: number; heldUsd: number | null;

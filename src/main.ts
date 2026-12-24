@@ -24,7 +24,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<Omit<H
 }
 const button = (label: string, onclick: () => void, cls = '') => el('button', { type: 'button', class: cls, onclick }, label);
 const pct = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(Math.abs(n) < 10 ? 1 : 0)}%`;
-const usd = (n: number) => (n >= 1000 ? `$${Math.round(n).toLocaleString('en-US')}` : n >= 1 ? `$${n.toFixed(2)}` : n >= 0.01 ? `$${n.toFixed(3)}` : n > 0 ? `$${n.toPrecision(2).replace(/e.*/, '')}` : '$0');
+const usd = (n: number) => (n >= 1000 ? `$${Math.round(n).toLocaleString('en-US')}` : n >= 1 ? `$${n.toFixed(2)}` : n >= 0.01 ? `$${n.toFixed(3)}` : n > 0 ? `$${n.toFixed(Math.min(20, 1 - Math.floor(Math.log10(n))))}` : '$0');
 const hype = (n: bigint) => { if (n < 10n ** 12n) return '0 HYPE'; const v = Number(formatEther(n)); return `${v >= 100 ? v.toFixed(1) : v >= 0.001 ? Number(v.toPrecision(4)) : v.toFixed(6)} HYPE`; };
 const units = (n: bigint, d = 18) => { const v = Number(n) / 10 ** d; return v >= 1000 ? Math.round(v).toLocaleString('en-US') : String(Number(v.toPrecision(4))); };
 
@@ -105,7 +105,7 @@ function half(id: string, c: Coin, slot: 0 | 1) {
   $(id).setAttribute('aria-label', `${slot ? 'Right' : 'Left'} coin: ${c.symbol}. Change it.`);
   $(id).onclick = () => pick(slot);
 }
-const twin = () => real.filter((r) => pairKey(r.pair[0].address, r.pair[1].address) === key()).sort((x, y) => (y.basket.heldUsd ?? 0) - (x.basket.heldUsd ?? 0))[0];
+const twin = () => real.filter((r) => even(r) && pairKey(r.pair[0].address, r.pair[1].address) === key()).sort((x, y) => (y.basket.heldUsd ?? 0) - (x.basket.heldUsd ?? 0))[0];
 
 function paint(stage: 'apart' | 'moving' | 'whole') {
   press.dataset['stage'] = stage;
@@ -123,7 +123,7 @@ function paint(stage: 'apart' | 'moving' | 'whole') {
     );
   } else {
     $('title').textContent = 'Strike two coins into one';
-    $('sub').textContent = 'Pick any two Montra coins and get one real coin, half of each. Split it whenever you like and both halves come back.';
+    $('sub').textContent = 'Can’t pick just one Montra coin? Hold two in one real token, half of each. Split it whenever you like and both halves come back.';
     $('acts').replaceChildren(button('Strike', () => void strike(), 'solid big'), button('New pair', () => void shuffle(), 'outline big'));
   }
   $('acts').inert = stage === 'moving';
@@ -182,6 +182,13 @@ $('stage').addEventListener('keydown', (e) => {
 });
 
 // ---------------------------------------------------------------- share
+/** Opens on the finished coin, not the two halves. */
+function shareLink() {
+  const url = new URL(location.href);
+  url.hash = '';
+  url.searchParams.set('struck', '1');
+  return url.href;
+}
 async function share() {
   const [a, b] = pair!;
   const name = nameOf(a, b);
@@ -190,12 +197,12 @@ async function share() {
   const file = new File([blob], `${name.toLowerCase()}.png`, { type: 'image/png' });
   const text = `I struck ${name}: half ${a.symbol}, half ${b.symbol}.`;
   if (navigator.canShare?.({ files: [file] }) && matchMedia('(pointer: coarse)').matches) {
-    await navigator.share({ files: [file], text, url: location.href }).catch(() => {});
+    await navigator.share({ files: [file], text, url: shareLink() }).catch(() => {});
     return;
   }
   const link = el('a', { href: URL.createObjectURL(blob), download: file.name });
   link.click();
-  window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(location.href)}`, '_blank', 'noopener');
+  window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(shareLink())}`, '_blank', 'noopener');
   say('Saved the picture. Attach it to your post.');
 }
 
@@ -213,7 +220,7 @@ function blankReceipt() {
   busyRuns(false);
   $('run-one').textContent = `Simulate ${nameOf(a, b)}`;
   void heading(a, b, `Half ${a.symbol}, half ${b.symbol}`).then((head) => {
-    if (run === running) $('receipt').replaceChildren(head, rows([['Spend', '0.05 HYPE, pretend'], ['Strike', 'Not run yet'], ['Split', 'Not run yet'], ['Comes back', 'Run it and see']]));
+    if (run === running) $('receipt').replaceChildren(head, rows([['Spend', '0.05 HYPE, pretend'], ['Strike', 'Not run yet'], ['Split', 'Not run yet'], ['Comes back', 'Run it and see'], ['If you sold both', 'Run it and see']]));
   });
 }
 async function runOne() {
@@ -225,7 +232,7 @@ async function runOne() {
   try {
     const r = await rehearse(a, b, '0.05');
     if (run !== running) return;
-    $('receipt').replaceChildren(await heading(a, b, `Simulated at Elysium block ${r.block.toLocaleString('en-US')}`), receiptRows(r), el('p', {}, 'A wallet would sign this same transaction. This one was only simulated, so no coin was minted.'));
+    $('receipt').replaceChildren(await heading(a, b, `Simulated at Elysium block ${r.block.toLocaleString('en-US')}`), receiptRows(r), el('p', {}, 'Selling costs more than splitting because each coin’s pool takes a trading fee, once when you buy and again when you sell. A wallet would sign these same steps. This run was only simulated, so no coin was minted.'));
     say(`Simulated ${nameOf(a, b)}. ${r.sides.map((s) => `${shareBack(s).toFixed(1)}% of ${s.symbol} came back`).join(' and ')}.`);
   } catch (e) {
     if (run === running) $('receipt').replaceChildren(await heading(a, b, 'This one didn’t run'), el('p', {}, wallet.explain(e)));
@@ -238,6 +245,7 @@ const receiptRows = (r: Rehearsal) => rows([
   ['Struck', `One transaction, ${r.gas.toLocaleString('en-US')} gas`],
   ['Coin received', `${Number(formatEther(r.coin))} at ${r.composite.slice(0, 6)}…${r.composite.slice(-4)}`],
   ...r.sides.map((s): [string, string] => [`${s.symbol} returned`, `${units(s.back, s.decimals)} (${shareBack(s).toFixed(1)}%)`]),
+  ['If you sold both now', `${hype(r.worth)} (${(Number((r.worth * 10_000n) / r.cost) / 100).toFixed(1)}%)`],
 ]);
 async function runTen() {
   const run = ++running;
@@ -264,6 +272,8 @@ async function runTen() {
   }));
   if (run === running) { busyRuns(false); say(`${worked} of 10 random pairs struck and split.`); }
 }
+$('watch').onclick = () => { $<HTMLDialogElement>('film').showModal(); void $<HTMLVideoElement>('film-video').play().catch(() => {}); };
+$('film').addEventListener('close', () => $<HTMLVideoElement>('film-video').pause());
 $('run-one').onclick = () => void runOne();
 $('run-ten').onclick = () => void runTen();
 
@@ -338,7 +348,7 @@ function results(list: Coin[]) {
       $<HTMLDialogElement>('picker').close();
       void (slot ? load(pair![0], c) : load(c, pair![1]));
     },
-  }, thumb(c), el('b', {}, c.symbol), el('span', {}, c.name)))));
+  }, thumb(c), el('b', {}, c.symbol), el('span', {}, c.marketCapUsd ? `${usd(c.marketCapUsd)} cap, ${c.name}` : c.name)))));
   if (!list.length) $('results').replaceChildren(el('li', { class: 'none' }, 'No Montra coin matches that. Try its ticker or paste its address.'));
 }
 function thumb(c: Coin) {
@@ -464,8 +474,8 @@ async function tray() {
     : 'Nothing here yet. Strike a pair and it lands in this tray.';
 }
 async function shelf() {
-  const items = await Promise.all(real.slice(0, 12).map((r) => card(...r.pair, r.basket.name, `${r.pair[0].symbol} and ${r.pair[1].symbol}, ${r.basket.heldUsd && r.basket.heldUsd >= 0.01 ? `${usd(r.basket.heldUsd)} inside` : 'under a cent inside'}`, [])));
-  $('real-title').hidden = !items.length;
+  const items = await Promise.all(real.filter(even).slice(0, 12).map((r) => card(...r.pair, r.basket.name, `${mix(r)}, ${r.basket.heldUsd && r.basket.heldUsd >= 0.01 ? `${usd(r.basket.heldUsd)} inside` : 'under a cent inside'}`, [])));
+  $('real-title').hidden = $('real-text').hidden = !items.length;
   $('real').replaceChildren(...items);
 }
 /** A basket is a twain when it holds exactly two coins, ignoring specks kept only to receive rewards. */
@@ -475,6 +485,10 @@ function asPair(basket: Basket): Real[] {
   const coinOf = (l: Basket['legs'][number]): Coin => top.find((c) => same(c.address, l.address)) ?? { address: l.address, symbol: l.symbol, name: l.symbol, imageUrl: l.imageUrl, priceUsd: null, marketCapUsd: null, volume24hUsd: null, change24hPct: null, holders: 0, launchedAt: 0 };
   return [{ basket, pair: [coinOf(core[0]!), coinOf(core[1]!)] }];
 }
+const legOf = (r: Real, i: 0 | 1) => r.basket.legs.find((l) => same(l.address, r.pair[i].address))!.weightBps;
+/** Prices drift, so a pair struck half and half can lean. Past three to one it was never a pair of halves. */
+const even = (r: Real) => Math.min(legOf(r, 0), legOf(r, 1)) >= 2500;
+const mix = (r: Real) => `${Math.round(legOf(r, 0) / 100)}% ${r.pair[0].symbol}, ${Math.round(legOf(r, 1) / 100)}% ${r.pair[1].symbol}`;
 async function refreshReal() {
   real = (await baskets()).flatMap(asPair).sort((x, y) => (y.basket.heldUsd ?? 0) - (x.basket.heldUsd ?? 0));
 }
@@ -581,7 +595,7 @@ async function mintBody() {
     el('div', { class: 'chips' }, ...['0.01', '0.05', '0.25', '1'].map((v) => button(v, () => { amount.value = v; void price(); }, 'outline small'))),
     terms, go, note,
     there ? el('p', { class: 'note' }, `Someone already struck this pair as ${there.basket.symbol}. `, button(`Strike more ${there.basket.symbol} instead`, () => void openMore(there), 'link')) : '',
-    el('p', { class: 'fine' }, 'Montra’s pools charge a trading fee on each half, usually about 1%. Twain adds nothing.'),
+    el('p', { class: 'fine' }, `Each coin’s own pool takes a trading fee${a.totalFeePips && b.totalFeePips ? `: ${a.totalFeePips / 1e4}% for ${a.symbol}, ${b.totalFeePips / 1e4}% for ${b.symbol}` : ''}. Twain adds nothing.`),
   );
   await price();
 }
@@ -697,7 +711,7 @@ function paintWallet() {
 $('wallet').onclick = () => (wallet.account ? wallet.disconnect() : void chooseWallet());
 wallet.onChange(() => { paintWallet(); void refreshMine(); });
 const mutes = document.querySelectorAll<HTMLButtonElement>('.mute');
-const paintMute = () => mutes.forEach((m) => { m.textContent = muted ? 'Sound off' : 'Sound on'; m.setAttribute('aria-pressed', String(muted)); });
+const paintMute = () => mutes.forEach((m) => { m.textContent = muted ? 'Unmute' : 'Mute'; });
 mutes.forEach((m) => (m.onclick = () => { toggleMute(); paintMute(); }));
 paintMute();
 wallet.listen();
@@ -718,7 +732,7 @@ async function start() {
   counts();
   const one = async (x: Address) => top.find((c) => same(c.address, x)) ?? get<Coin | { token: Coin }>(`/tokens/${x}`).then((r) => ('token' in r ? r.token : r)).catch(() => null);
   const linked = good(qa) && good(qb) && !same(qa, qb) ? await Promise.all([one(qa), one(qb)]) : null;
-  if (linked?.[0]?.symbol && linked[1]?.symbol) await load(linked[0], linked[1]);
+  if (linked?.[0]?.symbol && linked[1]?.symbol) await load(linked[0], linked[1], ask.has('struck'));
   else {
     // Open on two of the most widely held coins, so the first pair is one people recognise.
     const known = top.filter((c) => c.imageUrl).sort((x, y) => y.holders - x.holders).slice(0, 8);

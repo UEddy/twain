@@ -2,7 +2,7 @@
 
 ![Chamepe, a coin struck from CHAMELEON and HYPEPE](public/card.png)
 
-Pick any two Montra coins and strike them into one real coin, half of each. Split it whenever you like and both halves come back.
+Can't pick just one Montra coin? Strike any two into one real token, half of each. Split it whenever you like and both halves come back.
 
 *Twain* is the old English word for two. When two people made a deal in the Middle Ages, the scribe wrote it out twice on one sheet and cut the sheet along a jagged line. Only the true halves fit back together. Each pair of coins in Twain gets its own jagged cut, worked out from the two token addresses, and that cut runs through the coin and the whole page.
 
@@ -10,9 +10,11 @@ Built for the Montra Composites Competition, December 2026.
 
 ## For judges
 
-Open [playtwain.vercel.app/#judges](https://playtwain.vercel.app/#judges) and press **Simulate**. The page buys both coins, mints the composite and splits it again on live Elysium state, using a pretend balance. You don't need a wallet or any HYPE, and nothing is signed or spent. It's the transaction a wallet would sign, and the receipt shows what came back.
+Open [playtwain.vercel.app/#judges](https://playtwain.vercel.app/#judges) and press **Simulate**. The page buys both coins, mints the composite and splits it again on live Elysium state, using a pretend balance. You don't need a wallet or any HYPE, and nothing is signed or spent. It runs the steps a wallet would sign. The receipt shows how much of each coin came back, and what you'd get if you sold both on the spot.
 
 **Test 10 random pairs** checks the 99.9% below on ten pairs picked in front of you.
+
+[Watch the 37-second demo](https://playtwain.vercel.app/demo.mp4).
 
 ## Try it
 
@@ -26,7 +28,7 @@ You don’t need a wallet to play. Open [playtwain.vercel.app](https://playtwain
 
 We took 40 random pairs from the 50 busiest coins and simulated the full trip on live Elysium: buy both sides, mint, redeem. All 40 worked, and the least that came back of any side was 99.8999%. Montra's contract locks the other 0.1% inside a new composite for good, so its supply can never reach zero.
 
-That figure counts coins, so it leaves out what you pay to buy them. Montra's pools take a trading fee on each side, usually about 1%.
+That figure counts coins, so it leaves out what you pay to buy them. Each coin's own pool takes a trading fee, when you buy and again if you sell. For today's 50 busiest coins it runs from 1% to 5%. The page shows both fees before you mint.
 
 Run it yourself. It spends nothing and needs no key.
 
@@ -50,6 +52,8 @@ Holder rewards need care in two places:
 
 - **When you strike.** Many Montra coins pay their holders. A composite made without the right `claimMask` loses those rewards for good, and `create` fails unless it also holds the token they're paid in. Twain sets the mask for both sides and adds a speck of the reward token for you.
 - **When you split.** `redeem` doesn't collect rewards still waiting outside the coin, so someone who splits too early leaves them to the other holders. Twain looks first, and when there are some it calls `harvest` before the split.
+
+Because the mint goes through Multicall3, Montra lists Multicall3 as the coin's creator. The coin itself goes to your wallet.
 
 Two-coin composites made elsewhere show up in Twain too, and you can strike more of them.
 
@@ -79,4 +83,4 @@ Vite, TypeScript, three.js and viem. It's a static site with no server, no keys 
 - The contracts belong to Montra and Uniswap. Twain only writes the transaction you sign.
 - Coins you strike for fun stay in your browser. Clear its storage and they're gone.
 
-MIT licence.
+MIT licence. The music in the demo isn't covered by it.

@@ -85,8 +85,8 @@ export const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase(
 const rising = (a: { address: string }, b: { address: string }) => (BigInt(a.address) < BigInt(b.address) ? -1 : 1);
 
 /** Quoter paths. Exact output names each pool by the currency it starts from, exact input by the one it reaches. */
-export function path(hops: Hop[], direction: 'in' | 'out') {
-  let at: string = NATIVE;
+export function path(hops: Hop[], direction: 'in' | 'out', from: Address = NATIVE) {
+  let at: string = from;
   return hops.map((h) => {
     const next = same(h.currency0, at) ? h.currency1 : h.currency0;
     const named = direction === 'out' ? at : next;
@@ -132,6 +132,13 @@ export async function plan(picks: ReturnType<typeof recipe>, spend: bigint, slip
     return { address: asset.address, units, hops, claims, floor, cost, max: wrapped ? cost : (cost * (10_000n + slipBps)) / 10_000n + 10n ** 9n };
   }));
 }
+
+/** What selling an amount of a coin back to HYPE would pay, as a call to run inside a simulated block. */
+export const saleQuote = (token: Address, hops: Hop[], amount: bigint) => ({
+  to: ADDR.quoter,
+  data: encodeFunctionData({ abi: quoterAbi, functionName: 'quoteExactInput', args: [{ exactCurrency: token, path: path([...hops].reverse(), 'in', token), exactAmount: amount }] }),
+});
+export const readSale = (data: Hex) => decodeFunctionResult({ abi: quoterAbi, functionName: 'quoteExactInput', data })[0];
 
 const bytes = (xs: number[]) => `0x${xs.map((x) => x.toString(16).padStart(2, '0')).join('')}` as Hex;
 const PATH = '(address intermediateCurrency, uint24 fee, int24 tickSpacing, address hooks, bytes hookData)[]';

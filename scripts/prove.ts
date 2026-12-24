@@ -28,5 +28,6 @@ if (args[0] === '--sweep') {
   const r = await rehearse(find(x), find(y), hype);
   console.log(`Struck ${x} + ${y} for ${formatEther(r.cost).slice(0, 8)} HYPE in one transaction, ${r.gas} gas. Coin received: ${formatEther(r.coin)}`);
   r.sides.forEach((s) => console.log(`  ${s.symbol}: put in ${formatUnits(s.put, s.decimals)}, got back ${formatUnits(s.back, s.decimals)} (${share(s).toFixed(2)}%)`));
+  console.log(`Selling both halves straight away would pay ${formatEther(r.worth).slice(0, 8)} HYPE (${(Number((r.worth * 10_000n) / r.cost) / 100).toFixed(1)}%), after the pools' trading fees both ways`);
   console.log(`Block ${r.block}`);
 }

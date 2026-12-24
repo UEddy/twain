@@ -21,7 +21,7 @@
         <a class="keep" href="#judges">For judges</a>
         <a href="#pairs">Pairs</a>
         <a href="#coins">Your coins</a>
-        <button type="button" class="plain mute" aria-pressed="false">Sound on</button>
+        <button type="button" class="plain mute">Mute</button>
         <button id="wallet" type="button" class="outline">Connect wallet</button>
       </nav>
     </header>
@@ -32,7 +32,7 @@
         <div class="stage" id="stage"></div>
         <div class="say" id="say">
           <h1 id="title">Strike two coins into one</h1>
-          <p id="sub">Pick any two Montra coins and get one real coin, half of each. Split it whenever you like and both halves come back.</p>
+          <p id="sub">Can’t pick just one Montra coin? Hold two in one real token, half of each. Split it whenever you like and both halves come back.</p>
         </div>
         <button class="half left" id="half-a" type="button"></button>
         <button class="half right" id="half-b" type="button"></button>
@@ -48,7 +48,7 @@
             <button id="run-one" type="button" class="solid" disabled>Simulate this pair</button>
             <button id="run-ten" type="button" class="outline" disabled>Test 10 random pairs</button>
           </div>
-          <p class="links"><a href="https://github.com/UEddy/twain" target="_blank" rel="noopener">Read the code</a><a href="https://github.com/UEddy/twain/blob/main/src/chain.ts" target="_blank" rel="noopener">See the transactions it builds</a></p>
+          <p class="links"><button id="watch" type="button" class="link">Watch the 37-second demo</button><a href="https://github.com/UEddy/twain" target="_blank" rel="noopener">Read the code</a><a href="https://github.com/UEddy/twain/blob/main/src/chain.ts" target="_blank" rel="noopener">See the transactions it builds</a></p>
         </div>
         <div class="receipt" id="receipt" role="status"></div>
       </section>
@@ -76,7 +76,8 @@
           <p id="coins-text"></p>
         </div>
         <ul id="mine"></ul>
-        <h3 id="real-title" hidden>Already struck on Elysium</h3>
+        <h3 id="real-title" hidden>Two-coin composites already on Elysium</h3>
+        <p id="real-text" hidden>Made in Montra, in Twain or in other apps. Put the same two coins in the press and you can strike more.</p>
         <ul id="real"></ul>
       </section>
 
@@ -84,7 +85,8 @@
         <h2>What a twain is made of</h2>
         <dl>
           <div><dt>Two real halves</dt><dd>Your HYPE buys equal value of both coins, and the pair is sealed inside a new token in your wallet. It’s a Montra composite, so nobody can take the halves out except by splitting it.</dd></div>
-          <div><dt>99.9% comes back</dt><dd>We simulated striking and splitting 40 random pairs on live Elysium. Each gave back 99.9% of both coins. Montra locks the last 0.1% in the first coin of a pair so it can never be emptied.</dd></div>
+          <div><dt>99.9% comes back</dt><dd>We simulated striking and splitting 40 random pairs on live Elysium. Each gave back 99.9% of both coins. That counts coins, not dollars: prices move, and each coin’s pool takes a trading fee when you buy or sell. Montra locks the last 0.1% in the first coin of a pair so it can never be emptied.</dd></div>
+          <div><dt>One token to hold</dt><dd>Send both coins in one transfer, or keep them together without choosing between them. There’s no lock and no waiting period.</dd></div>
           <div><dt>Rewards from both sides</dt><dd>When a coin pays its holders, your twain collects for both halves and the rewards build up inside it. Twain collects them before you split, so they come out too.</dd></div>
         </dl>
       </section>
@@ -92,7 +94,7 @@
 
     <footer>
       <p>Twain has no contracts, no fee and no token of its own. Coins can fall to nothing, and two halves can fall together.</p>
-      <p><a href="https://montramarkets.xyz">Montra</a> <a href="https://composites.montramarkets.xyz">Composites</a> <a id="source" href="https://github.com/UEddy/twain">Source</a> <button type="button" class="plain mute" aria-pressed="false">Sound on</button></p>
+      <p><a href="https://montramarkets.xyz">Montra</a> <a href="https://composites.montramarkets.xyz">Composites</a> <a id="source" href="https://github.com/UEddy/twain">Source</a> <button type="button" class="plain mute">Mute</button></p>
     </footer>
 
     <dialog id="picker" aria-labelledby="picker-title">
@@ -101,6 +103,11 @@
         <input id="search" type="search" placeholder="Search 240,000 Montra coins" aria-label="Search Montra coins" autocomplete="off" spellcheck="false" />
       </form>
       <ul id="results"></ul>
+    </dialog>
+
+    <dialog id="film" aria-label="Twain demo">
+      <form method="dialog" class="bar"><h2>Twain in 37 seconds</h2><button class="plain" value="close">Close</button></form>
+      <video id="film-video" src="/demo.mp4" poster="/demo.jpg" controls playsinline preload="none"></video>
     </dialog>
 
     <dialog id="mint" aria-labelledby="mint-title">

@@ -132,6 +132,9 @@ input:focus-visible { outline-offset: 0; border-color: var(--ink); }
 .terms dd { font-weight: 600; }
 .note:empty { display: none; }
 .fine { font-size: 14.5px; color: var(--quiet); }
+#film { width: min(960px, calc(100vw - 32px)); max-height: none; }
+#film video { display: block; width: 100%; aspect-ratio: 16 / 9; margin-top: 18px; border-radius: 6px; background: var(--ink); }
+#real-text { margin-top: 8px; max-width: 60ch; }
 .links { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-bottom: 18px; }
 .made canvas { width: 200px; height: 200px; margin: 20px auto 4px; border-radius: 50%; box-shadow: 0 18px 30px -14px rgb(29 28 56 / 0.6); }
 
