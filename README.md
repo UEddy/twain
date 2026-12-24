@@ -19,6 +19,14 @@ Open [playtwain.vercel.app/#judges](https://playtwain.vercel.app/#judges). You d
 
 [Watch the 37-second demo](https://playtwain.vercel.app/demo.mp4), or read [the contract](contracts/src/Twain.sol).
 
+## On Elysium
+
+Both contracts are live, and a first coin is in.
+
+- Twain: [`0x077e297e7186Bce4A2E225a017A656810093e154`](https://elysium.kinetiq.xyz/address/0x077e297e7186Bce4A2E225a017A656810093e154)
+- Payer: [`0x0485595d03feB40a2126A7EC250f30074Ea82d67`](https://elysium.kinetiq.xyz/address/0x0485595d03feB40a2126A7EC250f30074Ea82d67)
+- First deposit: [CHAMELEON, to be paid in ELON](https://elysium.kinetiq.xyz/tx/0x08a3d3a805b2a45d98f220919f0f91d8a0f4c9dac1659401b969d280632ccff4). It's about 2 cents, put in by us to test the real thing.
+
 ## The number
 
 **4 cents** of gas pays 15 holders across five coins in one transaction.
@@ -66,7 +74,7 @@ These four get shared payouts:
 | COMPUTE | Nvidia, SpaceX, ANT and Micron stock tokens |
 | BEDROCK | HYPE, KNTQ and MONTRA |
 
-We ran the full trip with all four. It cost 4 to 6 cents of gas to pay 15 holders, and COMPUTE cost the most because it holds the most tokens. With other composites you convert your own pay when you like.
+We ran the full trip with all four. It cost 4 to 7 cents of gas to pay 15 holders, and COMPUTE cost the most because it holds the most tokens. With other composites you convert your own pay when you like.
 
 ## What has been checked
 
