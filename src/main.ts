@@ -2,7 +2,7 @@ import '@fontsource-variable/grenze-gotisch';
 import '@fontsource-variable/schibsted-grotesk';
 import './style.css';
 import { formatEther, parseEther, parseEventLogs, isAddress, type Address } from 'viem';
-import { asset, baskets, get, history, noSnipeFee, quotes, searchCoins, topCoins, type Basket, type Coin } from './api.ts';
+import { asset, baskets, get, heldBy, history, noSnipeFee, quotes, searchCoins, topCoins, type Basket, type Coin } from './api.ts';
 import { art, flatCoin, groundFor, shareCard, type Art } from './art.ts';
 import { ADDR, NATIVE, allowSale, client, compositeAbi, factoryAbi, plan, recipe, restrikeTx, saleQuote, saleTx, same, splitTx, strikeTx, type Leg } from './chain.ts';
 import { CoinStage } from './coin3d.ts';
@@ -246,6 +246,7 @@ const receiptRows = (r: Rehearsal) => rows([
   ['Coin received', `${Number(formatEther(r.coin))} at ${r.composite.slice(0, 6)}…${r.composite.slice(-4)}`],
   ...r.sides.map((s): [string, string] => [`${s.symbol} returned`, `${units(s.back, s.decimals)} (${shareBack(s).toFixed(1)}%)`]),
   ['Or split into HYPE', `${hype(r.hype)} (${hypeShare(r).toFixed(1)}%)`],
+  ...(r.earns.length ? [['Collects holder rewards', `From ${r.earns.join(' and ')}`] as [string, string]] : []),
 ]);
 async function runTen() {
   const run = ++running;
@@ -348,7 +349,7 @@ function results(list: Coin[]) {
       $<HTMLDialogElement>('picker').close();
       void (slot ? load(pair![0], c) : load(c, pair![1]));
     },
-  }, thumb(c), el('b', {}, c.symbol), el('span', {}, [top.some((t) => same(t.address, c.address)) ? 'Busiest 50' : '', c.marketCapUsd ? `${usd(c.marketCapUsd)} cap` : '', `${c.holders.toLocaleString('en-US')} holders`, c.name].filter(Boolean).join(', '))))));
+  }, thumb(c), el('b', {}, c.symbol), el('span', {}, [c.listed ? 'Listed by Montra' : top.some((t) => same(t.address, c.address)) ? 'Busiest 50' : '', c.marketCapUsd ? `${usd(c.marketCapUsd)} cap` : '', c.holders ? `${c.holders.toLocaleString('en-US')} holders` : '', c.name].filter(Boolean).join(', '))))));
   if (!list.length) $('results').replaceChildren(el('li', { class: 'none' }, 'No Montra coin matches that. Try its ticker or paste its address.'));
 }
 function thumb(c: Coin) {
@@ -492,8 +493,10 @@ async function shelf() {
   $('real').replaceChildren(...items);
 }
 /** A basket is a twain when it holds exactly two coins, ignoring specks kept only to receive rewards. */
-function asPair(basket: Basket): Real[] {
-  const core = basket.legs.filter((l) => l.weightBps > 20);
+function asPair(basket: Basket, _i?: unknown, _all?: unknown, mine = false): Real[] {
+  const big = basket.legs.filter((l) => l.weightBps > 20);
+  // In your own wallet a half that has fallen to nothing still counts, or the coin would lose its Split button.
+  const core = mine && big.length < 2 ? [...basket.legs].sort((x, y) => y.weightBps - x.weightBps).slice(0, 2) : big;
   if (core.length !== 2) return [];
   const coinOf = (l: Basket['legs'][number]): Coin => top.find((c) => same(c.address, l.address)) ?? { address: l.address, symbol: l.symbol, name: l.symbol, imageUrl: l.imageUrl, priceUsd: null, marketCapUsd: null, volume24hUsd: null, change24hPct: null, holders: 0, launchedAt: 0 };
   return [{ basket, pair: [coinOf(core[0]!), coinOf(core[1]!)] }];
@@ -511,7 +514,8 @@ async function refreshMine() {
   if (me) {
     // Ask the chain what the wallet holds, so a coin struck a second ago shows up.
     const own = JSON.parse(localStorage.getItem('twain.made') ?? '[]') as Basket[];
-    const list = [...own.filter((o) => !real.some((r) => same(r.basket.address, o.address))).flatMap(asPair), ...real];
+    const held = await heldBy(me).catch(() => []);
+    const list = [...held, ...own, ...real.map((r) => r.basket)].filter((x, i, all) => all.findIndex((y) => same(y.address, x.address)) === i).flatMap((x) => asPair(x, 0, 0, true));
     const shares = await client.multicall({ contracts: list.map((r) => ({ address: r.basket.address, abi: compositeAbi, functionName: 'balanceOf', args: [me] }) as const) }).catch(() => []);
     if (!same(me, wallet.account ?? '')) return;
     mineReal = list.flatMap((r, i) => { const s = shares[i]; return s?.status === 'success' && s.result > 0n ? [{ ...r, shares: s.result as bigint }] : []; });
@@ -528,17 +532,37 @@ async function openMint() {
   $<HTMLDialogElement>('mint').showModal();
   await mintBody();
 }
-async function mintBody() {
+const NOT_AN_ADDRESS = 'That isn’t a full wallet address. It starts with 0x and has 42 characters.';
+/** The optional "for someone else" part of striking. `to` is the wallet the coin goes to, or null when the address is wrong. */
+function gifting(changed: () => void) {
+  const friend = el('input', { id: 'friend', autocomplete: 'off', spellcheck: false, placeholder: '0x…', oninput: changed });
+  const field = el('div', { hidden: true }, el('label', { htmlFor: 'friend' }, 'Their wallet address on Elysium'), friend);
+  const whose = el('span', {}, 'your');
+  const toggle = button('Strike it for someone else', () => {
+    field.hidden = !field.hidden;
+    toggle.textContent = field.hidden ? 'Strike it for someone else' : 'Keep it myself';
+    whose.textContent = field.hidden ? 'your' : 'their';
+    changed();
+    if (!field.hidden) friend.focus();
+  }, 'link');
+  const to = (): Address | null => {
+    if (field.hidden) return wallet.account!;
+    const typed = friend.value.trim();
+    if (isAddress(typed) && !same(typed, NATIVE)) return typed;
+    friend.focus();
+    return null;
+  };
+  return { field, toggle, whose, to };
+}
+/** A pair that's already on Elysium gets more of the same coin. Only a new pair, or someone who asks, gets a new one. */
+async function mintBody(fresh = false) {
   const [a, b] = pair!;
-  const same2 = twin();
-  const there = same2 && (await canBuy(same2)) ? same2 : undefined;
+  const known = twin();
+  const there = known && (await canBuy(known)) ? known : undefined;
+  if (there && !fresh) return openMore(there);
   const name = el('input', { value: nameOf(a, b), maxLength: 24, id: 'coin-name', autocomplete: 'off' });
   const amount = el('input', { value: spend, id: 'amount', inputMode: 'decimal', autocomplete: 'off' });
-  const friend = el('input', { id: 'friend', autocomplete: 'off', spellcheck: false, placeholder: '0x…' });
-  const gift = el('div', { hidden: true }, el('label', { htmlFor: 'friend' }, 'Their wallet address on Elysium'), friend);
-  const giving = button('Strike it for someone else', () => { gift.hidden = !gift.hidden; giving.textContent = gift.hidden ? 'Strike it for someone else' : 'Keep it myself'; whose.textContent = gift.hidden ? 'your' : 'their'; note.textContent = ''; if (!gift.hidden) friend.focus(); }, 'link');
-  const whose = el('span', {}, 'your');
-  friend.oninput = () => (note.textContent = '');
+  const gift = gifting(() => (note.textContent = ''));
   const terms = el('div', { class: 'terms' });
   const go = el('button', { type: 'button', class: 'solid wide', disabled: true }, 'Getting a price');
   const note = el('p', { class: 'note' });
@@ -584,8 +608,8 @@ async function mintBody() {
   go.onclick = async () => {
     if (!quote) return;
     const q = quote;
-    const to = gift.hidden ? wallet.account! : friend.value.trim();
-    if (!isAddress(to) || same(to, NATIVE)) { note.textContent = 'That isn’t a full wallet address. It starts with 0x and has 42 characters.'; friend.focus(); return; }
+    const to = gift.to();
+    if (!to) { note.textContent = NOT_AN_ADDRESS; return; }
     go.disabled = true;
     try {
       go.textContent = 'Checking it on Elysium';
@@ -610,11 +634,11 @@ async function mintBody() {
   let wait = 0;
   amount.oninput = () => { clearTimeout(wait); wait = window.setTimeout(price, 350); };
   $('mint-body').replaceChildren(
-    el('p', {}, `One transaction buys half ${a.symbol} and half ${b.symbol}, seals them in a new coin and puts it in `, whose, ' wallet.'),
+    el('p', {}, `One transaction buys half ${a.symbol} and half ${b.symbol}, seals them in a new coin and puts it in `, gift.whose, ' wallet.'),
     el('label', { htmlFor: 'coin-name' }, 'Name'), name,
     el('label', { htmlFor: 'amount' }, 'HYPE to spend'), amount,
     el('div', { class: 'chips' }, ...['0.01', '0.05', '0.25', '1'].map((v) => button(v, () => { amount.value = v; void price(); }, 'outline small'))),
-    gift, el('p', { class: 'note' }, giving),
+    gift.field, el('p', { class: 'note' }, gift.toggle),
     terms, go, note,
     there ? el('p', { class: 'note' }, `Someone already struck this pair as ${there.basket.symbol}. `, button(`Strike more ${there.basket.symbol} instead`, () => void openMore(there), 'link')) : '',
     el('p', { class: 'fine' }, `Each coin’s own pool takes a trading fee${a.totalFeePips && b.totalFeePips ? `: ${a.totalFeePips / 1e4}% for ${a.symbol}, ${b.totalFeePips / 1e4}% for ${b.symbol}` : ''}. Twain adds nothing.`),
@@ -637,37 +661,74 @@ function done(title: string, address: Address, hash: string, a: Coin, b: Coin, f
 
 /** Buy into a pair somebody already struck, at whatever mix it holds now. */
 async function openMore(r: Real) {
-  const body = $('mint-body');
+  const amount = el('input', { value: spend, id: 'amount', inputMode: 'decimal', autocomplete: 'off' });
+  const terms = el('div', { class: 'terms' });
   const go = el('button', { type: 'button', class: 'solid wide', disabled: true }, 'Getting a price');
   const note = el('p', { class: 'note' });
   note.setAttribute('role', 'status');
-  body.replaceChildren(el('p', {}, `${r.basket.name} holds ${r.basket.legs.map((l) => `${(l.weightBps / 100).toFixed(0)}% ${l.symbol}`).join(' and ')}. You’ll get more of the same coin.`), go, note, button('Back', () => void mintBody(), 'outline wide'));
-  try {
-    const wei = parseEther(spend as `${number}`);
-    await noSnipeFee(r.pair);
-    const detail = await get<{ value: { hype: string | null }; recipe: { address: Address; route: { hops: Leg['hops'] } | null }[] }>(`/composites/${r.basket.address}`, 10_000);
-    const each = Number(detail.value.hype);
-    if (!each) throw new Error('Montra has no price for this coin right now, so Twain can’t size it.');
-    let shares = (wei * 10n ** 18n) / parseEther(each.toFixed(18) as `${number}`);
-    const onchain = await client.readContract({ address: r.basket.address, abi: compositeAbi, functionName: 'assets' });
-    const routes = onchain.map((x) => detail.recipe.find((l) => same(l.address, x))?.route?.hops ?? []);
-    // The listed value leaves out rewards already inside, so ask what a first guess really costs, then size it to the HYPE asked for.
-    const guess = await restrikeTx(wallet.account!, r.basket.address, routes, shares, wei * 20n);
-    shares = (shares * wei) / guess.spent;
-    const tx = await restrikeTx(wallet.account!, r.basket.address, routes, shares, wei * 2n);
-    if ((await client.getBalance({ address: wallet.account! })) < tx.value + 2n * 10n ** 15n) throw new Error('This wallet needs more HYPE on Elysium for that amount.');
-    go.textContent = `Strike ${units(shares)} ${r.basket.symbol} for ${hype(tx.spent)}`;
-    go.disabled = false;
-    go.onclick = async () => {
-      go.disabled = true;
-      try {
-        go.textContent = 'Confirm in your wallet';
-        const receipt = await wallet.send(tx, () => (go.textContent = 'Striking'));
-        done(r.basket.name, r.basket.address, receipt.transactionHash, ...r.pair);
-        void refreshMine();
-      } catch (e) { note.textContent = wallet.explain(e); go.disabled = false; go.textContent = 'Try again'; }
-    };
-  } catch (e) { go.textContent = 'Not available'; note.textContent = wallet.explain(e); }
+  const gift = gifting(() => (note.textContent = ''));
+  type Priced = { routes: Leg['hops'][]; shares: bigint; budget: bigint };
+  let priced: Priced | null = null;
+  const price = async () => {
+    const run = ++quoting;
+    priced = null;
+    go.disabled = true;
+    go.textContent = 'Getting a price';
+    note.textContent = '';
+    let wei: bigint;
+    try { wei = parseEther(amount.value.trim() as `${number}`); if (wei <= 0n) throw 0; } catch { note.textContent = 'Enter an amount of HYPE, such as 0.05.'; go.textContent = 'Strike'; return; }
+    spend = amount.value.trim();
+    try {
+      const me = wallet.account!;
+      const [detail, onchain, bal] = await Promise.all([recipeOf(r), client.readContract({ address: r.basket.address, abi: compositeAbi, functionName: 'assets' }), client.getBalance({ address: me }), noSnipeFee(r.pair)]);
+      const each = Number(detail.value?.hype);
+      if (!each) throw new Error('Montra has no price for this coin right now, so Twain can’t size it.');
+      let shares = (wei * 10n ** 18n) / parseEther(each.toFixed(18) as `${number}`);
+      const routes = onchain.map((x) => detail.recipe.find((l) => same(l.address, x))?.route?.hops ?? []);
+      // The listed value leaves out rewards already inside, so ask what a first guess really costs, then size it to the HYPE asked for.
+      const guess = await restrikeTx(me, r.basket.address, routes, shares, wei * 20n);
+      shares = (shares * wei) / guess.spent;
+      const tx = await restrikeTx(me, r.basket.address, routes, shares, wei * 2n);
+      if (run !== quoting) return;
+      const row = (k: string, v: string) => el('div', {}, el('dt', {}, k), el('dd', {}, v));
+      terms.replaceChildren(el('dl', {}, row('You get', `${units(shares)} ${r.basket.symbol}`), row('You pay', hype(tx.spent)), row('At most, if prices move', hype(tx.value))));
+      if (bal < tx.value + 2n * 10n ** 15n) {
+        go.textContent = 'Not enough HYPE';
+        note.replaceChildren(`This wallet holds ${hype(bal)} on Elysium. `, el('a', { href: 'https://montramarkets.xyz/bridge', target: '_blank', rel: 'noopener' }, 'Bring HYPE over from HyperEVM'), ', then come back.');
+        return;
+      }
+      priced = { routes, shares, budget: wei * 2n };
+      go.disabled = false;
+      go.textContent = `Strike for ${hype(tx.spent)}`;
+    } catch (e) { if (run === quoting) { go.textContent = 'Not available'; note.textContent = wallet.explain(e); } }
+  };
+  go.onclick = async () => {
+    if (!priced) return;
+    const q = priced;
+    const to = gift.to();
+    if (!to) { note.textContent = NOT_AN_ADDRESS; return; }
+    go.disabled = true;
+    try {
+      go.textContent = 'Checking it on Elysium';
+      const tx = await restrikeTx(wallet.account!, r.basket.address, q.routes, q.shares, q.budget, to);
+      go.textContent = 'Confirm in your wallet';
+      const receipt = await wallet.send(tx, () => (go.textContent = 'Striking'));
+      done(r.basket.name, r.basket.address, receipt.transactionHash, ...r.pair, same(to, wallet.account!) ? null : to);
+      void refreshMine();
+    } catch (e) { note.textContent = wallet.explain(e); go.disabled = false; go.textContent = 'Try again'; }
+  };
+  let wait = 0;
+  amount.oninput = () => { clearTimeout(wait); wait = window.setTimeout(price, 350); };
+  $('mint-body').replaceChildren(
+    el('p', {}, `This pair is already on Elysium as ${r.basket.name}, holding ${mix(r)}. One transaction buys that mix, mints more of it and puts it in `, gift.whose, ' wallet.'),
+    el('label', { htmlFor: 'amount' }, 'HYPE to spend'), amount,
+    el('div', { class: 'chips' }, ...['0.01', '0.05', '0.25', '1'].map((v) => button(v, () => { amount.value = v; void price(); }, 'outline small'))),
+    gift.field, el('p', { class: 'note' }, gift.toggle),
+    terms, go, note,
+    el('p', { class: 'note' }, button('Make a separate new coin instead, half and half', () => void mintBody(true), 'link')),
+    el('p', { class: 'fine' }, 'Each coin’s own pool takes a trading fee. Twain adds nothing.'),
+  );
+  await price();
 }
 
 async function openSplit(r: Real & { shares: bigint }) {
@@ -788,7 +849,7 @@ async function start() {
     return;
   }
   counts();
-  const one = async (x: Address) => top.find((c) => same(c.address, x)) ?? get<Coin | { token: Coin }>(`/tokens/${x}`).then((r) => ('token' in r ? r.token : r)).catch(() => null);
+  const one = async (x: Address) => top.find((c) => same(c.address, x)) ?? get<Coin | { token: Coin }>(`/tokens/${x}`).then((r) => ('token' in r ? r.token : r)).catch(() => searchCoins(x).then((l) => l.find((c) => same(c.address, x)) ?? null, () => null));
   const linked = good(qa) && good(qb) && !same(qa, qb) ? await Promise.all([one(qa), one(qb)]) : null;
   if (linked?.[0]?.symbol && linked[1]?.symbol) await load(linked[0], linked[1], ask.has('struck'));
   else {

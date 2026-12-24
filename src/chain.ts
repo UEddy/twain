@@ -79,7 +79,7 @@ const quoterAbi = parseAbi([
 export type Hop = { kind: string; currency0: Address; currency1: Address; fee: number; tickSpacing: number; hooks: Address };
 export type Asset = {
   address: Address; symbol: string; name: string; decimals: number; usd: number | null;
-  rewardAsset: Address | null; launch: boolean; blocked: unknown; route: { hops: Hop[] } | null;
+  rewardAsset: Address | null; launch: boolean; blocked: unknown; route: { hops: Hop[] } | null; imageUrl?: string | null;
 };
 export type Leg = { address: Address; units: bigint; hops: Hop[]; claims: boolean; floor: boolean; cost: bigint; max: bigint };
 
@@ -192,10 +192,10 @@ export async function strikeTx(user: Address, name: string, symbol: string, legs
 }
 
 /** Strike more of a coin that already exists, through Montra's own zap. */
-export async function restrikeTx(user: Address, composite: Address, routes: Hop[][], shares: bigint, budget: bigint, pub = pretend): Promise<Tx & { spent: bigint }> {
+export async function restrikeTx(user: Address, composite: Address, routes: Hop[][], shares: bigint, budget: bigint, to: Address = user, pub = pretend): Promise<Tx & { spent: bigint }> {
   const keys = poolKeys(routes);
   const deadline = await soon(pub);
-  const buy = (maxSpend: bigint[]) => ({ composite, shares, routes: keys, maxSpend, to: user, deadline });
+  const buy = (maxSpend: bigint[]) => ({ composite, shares, routes: keys, maxSpend, to, deadline });
   const probe = buy(routes.map(() => budget));
   const dry = await pub.call({ account: user, to: ADDR.zap, value: budget * BigInt(routes.length), stateOverride: [{ address: user, balance: budget * 100n }], data: encodeFunctionData({ abi: zapAbi, functionName: 'zapIn', args: [probe] }) });
   const spent = decodeFunctionResult({ abi: zapAbi, functionName: 'zapIn', data: dry.data! });

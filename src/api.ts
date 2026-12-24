@@ -26,6 +26,8 @@ export type Coin = {
   marketCapUsd: number | null; volume24hUsd: number | null; change24hPct: number | null; holders: number; launchedAt: number;
   /** The coin's own pool fee, in millionths. */
   totalFeePips?: number;
+  /** One of the tokens Montra prices composites in, such as WHYPE, KNTQ or a tokenized stock. */
+  listed?: boolean;
 };
 export type Basket = {
   address: Address; name: string; symbol: string; creator: Address; createdAt: number; holders: number; heldUsd: number | null;
@@ -35,8 +37,29 @@ export type Basket = {
 type Candle = { t: number; close: string; quoteUsd: number | null };
 
 export const topCoins = (limit = 60) => get<{ tokens: Coin[] }>(`/tokens?sort=volume&limit=${limit}`).then((r) => r.tokens);
-export const searchCoins = (q: string) => get<{ tokens: Coin[] }>(`/tokens?search=${encodeURIComponent(q)}&limit=12`).then((r) => r.tokens);
-export const baskets = () => get<{ composites: Basket[] }>('/composites?limit=100', 15_000).then((r) => r.composites);
+/** Launched coins, with the tokens Montra lists for composites ahead of any launch that borrowed their ticker. */
+export const searchCoins = async (q: string): Promise<Coin[]> => {
+  const [found, held] = await Promise.all([get<{ tokens: Coin[] }>(`/tokens?search=${encodeURIComponent(q)}&limit=12`).then((r) => r.tokens), quotes().catch(() => [])]);
+  const want = q.toLowerCase();
+  const listed = held.filter((x) => x.route || /^whype$/i.test(x.symbol)).filter((x) => x.address.toLowerCase() === want || x.symbol.toLowerCase().includes(want) || (x.name ?? '').toLowerCase().includes(want));
+  const is = (x: { address: string }) => (c: { address: string }) => c.address.toLowerCase() === x.address.toLowerCase();
+  return [
+    ...listed.map((x) => found.find(is(x)) ?? { address: x.address, symbol: x.symbol, name: x.name ?? x.symbol, imageUrl: x.imageUrl ?? null, priceUsd: x.usd, marketCapUsd: null, volume24hUsd: null, change24hPct: null, holders: 0, launchedAt: 0 }).map((c) => ({ ...c, listed: true })),
+    ...found.filter((c) => !listed.some(is(c))),
+  ];
+};
+export async function baskets(): Promise<Basket[]> {
+  const all: Basket[] = [];
+  let next: string | null = '';
+  for (let page = 0; next !== null && page < 10; page++) {
+    const r: { composites: Basket[]; next?: string | null } = await get(`/composites?limit=100${next ? `&cursor=${encodeURIComponent(next)}` : ''}`, 15_000);
+    all.push(...r.composites);
+    next = r.next ?? null;
+  }
+  return all;
+}
+/** The composites Montra says a wallet holds. */
+export const heldBy = (wallet: Address) => get<{ held: { composite: Basket }[] }>(`/wallets/${wallet}/composites`, 10_000).then((r) => r.held.map((h) => h.composite));
 export const quotes = () => get<{ assets: Asset[] }>('/composites/assets?limit=100', 60_000).then((r) => r.assets);
 export const asset = async (address: Address, symbol: string): Promise<Asset | undefined> => {
   const near = await get<{ assets: Asset[] }>(`/composites/assets?search=${encodeURIComponent(address)}`, 20_000).catch(() => ({ assets: [] as Asset[] }));

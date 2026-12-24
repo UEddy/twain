@@ -9,6 +9,8 @@ export type Rehearsal = {
   sides: [Side, Side]; cost: bigint; gas: bigint; coin: bigint; composite: Address; block: bigint;
   /** HYPE paid when the same coin is split straight into HYPE instead. */
   hype: bigint;
+  /** The coins whose holder rewards this one is set up to collect. */
+  earns: string[];
 };
 const STRIKER = '0x7c1a000000000000000000000000000000007c1a' as Address;
 
@@ -34,6 +36,7 @@ export async function rehearse(a: Coin, b: Coin, spend: string): Promise<Rehears
   };
   return {
     sides: [side(A), side(B)], cost: legs.reduce((s, l) => s + l.cost, 0n), gas: asCoins.calls[0]!.gasUsed, coin: read(1), composite: tx.composite, block: asCoins.number,
+    earns: [A, B].filter((c) => legs.some((l) => l.claims && same(l.address, c.address))).map((c) => c.symbol),
     hype: readSale(asHype.calls[2]!.data).reduce((s, x) => s + x, 0n),
   };
 }

@@ -38,7 +38,7 @@ We took 40 random pairs from the 50 busiest coins and simulated the full trip on
 
 That figure counts coins, so it leaves out what you pay to buy them. Each coin's own pool takes a trading fee, when you buy and again if you sell. For today's 50 busiest coins it runs from 1% to 5%. The page shows both fees before you mint.
 
-Splitting into HYPE sells both coins, so it pays those fees twice. We ran that on 40 random pairs too. The middle one paid back 96.0% of the HYPE spent and the worst paid 91.9%.
+Splitting into HYPE sells both coins, so it pays those fees twice. We ran that on 40 random pairs too. The middle one paid back 96.0% of the HYPE spent and the worst paid 91.9%. Coins outside the busiest 50 can pay back less.
 
 Run it yourself. It spends nothing and needs no key.
 
@@ -55,7 +55,7 @@ A twain is a [Montra composite](https://composites.montramarkets.xyz) holding tw
 | You do this | This happens on Elysium |
 | --- | --- |
 | Strike a new pair | One transaction through Multicall3: Uniswap's Universal Router buys the exact amount of both coins, the factory's `create` seals them in a new composite, and the coin goes to your wallet. If any step fails, they all undo. |
-| Strike more of a pair that exists | Montra's zap, `zapIn`, buys and mints at the coin's current mix. |
+| Strike a pair that already exists | Montra's zap, `zapIn`, buys and mints more of the same coin at its current mix. You can still ask for a separate new one. |
 | Strike one for a friend | The same transaction, with the coin sent to their wallet. |
 | Split into both coins | `redeem` burns the coin and pays you both halves. |
 | Split into HYPE | You let Montra's zap take the coin, then `zapOut` redeems it, sells both halves and pays you HYPE. |
@@ -63,7 +63,7 @@ A twain is a [Montra composite](https://composites.montramarkets.xyz) holding tw
 Holder rewards need care in two places:
 
 - **When you strike.** Many Montra coins pay their holders. A composite made without the right `claimMask` loses those rewards for good, and `create` fails unless it also holds the token they're paid in. Twain sets the mask for both sides and adds a speck of the reward token for you.
-- **When you split.** `redeem` doesn't collect rewards still waiting outside the coin, so someone who splits too early leaves them to the other holders. Twain looks first, and when there are some it calls `harvest` before the split.
+- **When you split.** `redeem` doesn't collect rewards still waiting outside the coin, so someone who splits too early leaves them to the other holders. Twain looks first, and when they'd add more than about 0.1% to what you get back, it calls `harvest` before the split.
 
 Because the mint goes through Multicall3, Montra lists Multicall3 as the coin's creator. The coin itself goes to your wallet.
 
